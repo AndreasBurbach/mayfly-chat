@@ -16,7 +16,7 @@ A single, anonymous chat room:
 - Messages can be **reported** with a reason and are then hidden immediately. On `/admin` they can be shown again or kept hidden.
 - After **24 hours**, messages are set to `deleted`, can no longer be retrieved, and the IP hash is removed. After **48 hours**, messages and their reports are permanently deleted (`secure_delete`, i.e. overwritten in the file).
 - **Admin** (`/admin`): handle open reports and hide or unhide any message from the last 24h directly. Login is locked per IP after 5 failed attempts within 15 minutes.
-- **Reserved names**: "Admin", "Fachschaft" (student council), "Moderator", etc. and similar spellings ("Adm1n", "Fachshaft", "A.d.m.i.n", Cyrillic look-alikes) are blocked (normalization + Damerau-Levenshtein distance, `src/server/names.ts`).
+- **Reserved names**: "Admin", "Moderator", etc. and similar spellings ("Adm1n", "A.d.m.i.n", Cyrillic look-alikes) are blocked (normalization + Damerau-Levenshtein distance, `src/server/names.ts`).
 - **Web app**: can be added to the home screen (manifest + icons); on the iPhone this is required for notifications.
 - **Efficient polling**: The server keeps a revision number (`rev`). Clients send theirs along and only receive the message list when something has changed; otherwise they get a tiny "unchanged" response.
 - Privacy page (`/datenschutz`) and legal notice / Impressum (`/impressum`).

@@ -1,7 +1,7 @@
 /**
- * Reserved names: nobody should be able to pose as "Admin", "Fachschaft" or the like,
+ * Reserved names: nobody should be able to pose as "Admin" or the like,
  * not even with tricks such as "Adm1n", "A.d.m.i.n", "Addmiin",
- * "Fachshaft" or Cyrillic lookalike letters.
+ * or Cyrillic lookalike letters.
  *
  * Approach:
  * 1. Normalize the name (lowercase, strip accents, replace lookalike and
@@ -9,7 +9,7 @@
  * 2. Blocked if it contains a reserved word
  * 3. ... or if the whole name is very similar to one (Damerau-Levenshtein distance,
  *    i.e. how many letters have to be changed/inserted/deleted/swapped)
- * 4. For long words (8+ letters), similar substrings as well ("derFachshaft")
+ * 4. For long words (8+ letters), similar substrings as well
  */
 
 export const DEFAULT_RESERVED_NAMES = [
@@ -17,7 +17,6 @@ export const DEFAULT_RESERVED_NAMES = [
   'administrator',
   'moderator',
   'moderation',
-  'fachschaft',
   'eintagsfliege',
   'mayfly',
   'system',
@@ -90,7 +89,7 @@ export function isReservedName(name: string, reserved: readonly string[] = DEFAU
     if (candidate.includes(word)) return true;
     if (isSimilar(candidate, word)) return true;
 
-    // Also detect long words as a similar substring ("derfachshaft")
+    // Also detect long words as a similar substring
     if (word.length >= 8) {
       for (let len = word.length - 1; len <= word.length + 1; len++) {
         for (let start = 0; start + len <= candidate.length; start++) {

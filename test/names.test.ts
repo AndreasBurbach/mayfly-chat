@@ -7,7 +7,6 @@ test('normalization: leetspeak, special characters, doubled letters, accents', (
   assert.equal(normalizeName('A.d.m.i.n'), 'admin');
   assert.equal(normalizeName('Addmiiin'), 'admin');
   assert.equal(normalizeName('Ädmín'), 'admin');
-  assert.equal(normalizeName('🙂 Fach_schaft 🙂'), 'fachschaft');
 });
 
 test('normalization: Cyrillic / Greek lookalikes', () => {
@@ -21,7 +20,6 @@ test('edit distance (with transpositions)', () => {
   assert.equal(editDistance('amdin', 'admin'), 1); // transposition of adjacent letters
   assert.equal(editDistance('adnim', 'admin'), 2); // n and m not adjacent: 2 substitutions
   assert.equal(editDistance('admn', 'admin'), 1);
-  assert.equal(editDistance('fachshaft', 'fachschaft'), 1);
 });
 
 test('blocked: reserved names and variants', () => {
@@ -36,11 +34,6 @@ test('blocked: reserved names and variants', () => {
     'Administrator',
     'Moderator',
     'Moderat0r',
-    'Fachschaft',
-    'Fachshaft',
-    'Fachschafft',
-    'Fachschaft Informatik',
-    'derFachshaft',
     'Eintagsfliege',
     'Mayfly',
     'May Fly',
