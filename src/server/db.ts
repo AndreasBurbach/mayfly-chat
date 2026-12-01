@@ -142,18 +142,15 @@ export class ChatDb {
       replyVisible: number;
     }[];
 
-    return rows.reverse().map((r) => ({
-      id: r.id,
-      name: r.name,
-      text: r.text,
-      createdAt: r.createdAt,
-      replyTo:
-        r.replyId === null
-          ? null
-          : r.replyVisible
-            ? { id: r.replyId, available: true, name: r.replyName ?? '', text: r.replyText ?? '' }
-            : { id: r.replyId, available: false },
-    }));
+    return rows.reverse().map((r) => {
+      let replyTo: QuotedMessage | null = null;
+      if (r.replyId !== null) {
+        replyTo = r.replyVisible
+          ? { id: r.replyId, available: true, name: r.replyName ?? '', text: r.replyText ?? '' }
+          : { id: r.replyId, available: false };
+      }
+      return { id: r.id, name: r.name, text: r.text, createdAt: r.createdAt, replyTo };
+    });
   }
 
   /** Returns 0 if posting is allowed, otherwise the wait time in ms. */
@@ -223,8 +220,9 @@ export class ChatDb {
       // Unhidden = open reports are resolved
       this.db.prepare(`UPDATE reports SET resolved = 1 WHERE message_id = ? AND resolved = 0`).run(messageId);
     }
-    if (Number(result.changes) > 0) this.revision++;
-    return Number(result.changes) > 0;
+    const changed = Number(result.changes) > 0;
+    if (changed) this.revision++;
+    return changed;
   }
 
   /** All messages with open (unhandled) reports, for the admin page. */
@@ -260,11 +258,12 @@ export class ChatDb {
     const result = this.db
       .prepare(`UPDATE reports SET resolved = 1 WHERE message_id = ? AND resolved = 0`)
       .run(messageId);
-    if (unhide) {
+    const resolved = Number(result.changes) > 0;
+    if (resolved && unhide) {
       this.db.prepare(`UPDATE messages SET hidden = 0 WHERE id = ?`).run(messageId);
       this.revision++;
     }
-    return Number(result.changes) > 0;
+    return resolved;
   }
 
   /**

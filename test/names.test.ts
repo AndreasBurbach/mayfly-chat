@@ -42,6 +42,10 @@ test('blocked: reserved names and variants', () => {
     'System',
     'Sistem',
     'Support-Team',
+    'AdminBob',
+    'xXAdminXx',
+    'Admin123',
+    'Bob_Moderator',
     String.fromCodePoint(0x430) + 'dmin',
   ]) {
     assert.equal(isReservedName(name), true, `${name} should be blocked`);
@@ -49,7 +53,10 @@ test('blocked: reserved names and variants', () => {
 });
 
 test('allowed: normal names, including similar-sounding ones', () => {
-  for (const name of ['Alice', 'Bob', 'Amin', 'Adrian', 'Damian', 'Admiral', 'Edmund', 'Simon', 'Mo', 'Anonym', 'Tester', '']) {
+  for (const name of [
+    'Alice', 'Bob', 'Amin', 'Adrian', 'Damian', 'Admiral', 'Edmund', 'Simon', 'Mo', 'Anonym', 'Tester', '',
+    'Badminton Fan', 'Badmintonspieler',
+  ]) {
     assert.equal(isReservedName(name), false, `${name} should be allowed`);
   }
 });

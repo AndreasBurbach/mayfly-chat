@@ -108,11 +108,15 @@ export function setupNotifications(button: HTMLButtonElement, showStatus: (text:
     return chars.length > max ? chars.slice(0, max - 1).join('') + '…' : chars.join('');
   }
 
+  function resetPending(): void {
+    pending = 0;
+    latest = null;
+  }
+
   function flush(): void {
     timer = undefined;
     if (!enabled || !document.hidden || pending === 0 || !latest) {
-      pending = 0;
-      latest = null;
+      resetPending();
       return;
     }
     const name = shorten(latest.name || t('anonymous'), 30);
@@ -122,8 +126,7 @@ export function setupNotifications(button: HTMLButtonElement, showStatus: (text:
       void display(t('notify.many', { n: pending }), t('notify.manyBody', { name, text: shorten(latest.text, 80) }));
     }
     lastShown = Date.now();
-    pending = 0;
-    latest = null;
+    resetPending();
   }
 
   function onNewMessages(messages: ChatMessage[]): void {
@@ -140,8 +143,7 @@ export function setupNotifications(button: HTMLButtonElement, showStatus: (text:
   // Whoever comes back to the tab has seen everything: reset the counter, close the notification.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
-    pending = 0;
-    latest = null;
+    resetPending();
     window.clearTimeout(timer);
     timer = undefined;
     void closeShown();

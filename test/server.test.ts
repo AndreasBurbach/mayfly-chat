@@ -9,7 +9,9 @@ import { tmpdir } from 'node:os';
 
 const PORT = 40000 + Math.floor(Math.random() * 20000);
 const BASE = `http://127.0.0.1:${PORT}`;
-const ADMIN = 'test-passwort';
+const ADMIN = 'test-passwört-€';
+/** The password as the admin page sends it: UTF-8 bytes, one character per byte. */
+const ADMIN_AUTH = `Bearer ${Buffer.from(ADMIN).toString('latin1')}`;
 const dir = mkdtempSync(join(tmpdir(), 'eintagsfliege-'));
 let server: ChildProcess;
 
@@ -145,14 +147,14 @@ test('static files: ETag, unchanged -> 304 without body', async () => {
 });
 
 test('admin: correct password works, locked after 5 failed attempts', async () => {
-  const ok = await fetch(`${BASE}/api/admin/messages`, { headers: { Authorization: `Bearer ${ADMIN}` } });
+  const ok = await fetch(`${BASE}/api/admin/messages`, { headers: { Authorization: ADMIN_AUTH } });
   assert.equal(ok.status, 200);
 
   for (let i = 0; i < 5; i++) {
     const wrong = await fetch(`${BASE}/api/admin/messages`, { headers: { Authorization: 'Bearer falsch' } });
     assert.equal(wrong.status, 401);
   }
-  const locked = await fetch(`${BASE}/api/admin/messages`, { headers: { Authorization: `Bearer ${ADMIN}` } });
+  const locked = await fetch(`${BASE}/api/admin/messages`, { headers: { Authorization: ADMIN_AUTH } });
   assert.equal(locked.status, 429); // even the correct password is rejected during the lockout
   assert.equal((await locked.json()).code, 'admin_locked');
 });

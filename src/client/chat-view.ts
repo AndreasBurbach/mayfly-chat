@@ -24,6 +24,8 @@ export interface ChatViewOptions {
   onQuote: (message: Message) => void;
 }
 
+const { t } = I18N;
+
 /** How close (in px) you must be to the bottom edge to count as "at the bottom". */
 const STICKY_THRESHOLD = 80;
 
@@ -141,7 +143,6 @@ export class ChatView {
       who.textContent = t('you');
       meta.append(who);
     }
-    // The name sits above every speech bubble, including your own
     const author = document.createElement('strong');
     author.dir = 'auto'; // isolate text direction so RTL text doesn't scramble the layout
     author.textContent = m.name || t('anonymous');
@@ -152,7 +153,6 @@ export class ChatView {
     time.textContent = this.formatTime(m.createdAt);
     meta.append(time);
 
-    // Actions: quote (always), report (only on other people's messages)
     const actions = document.createElement('span');
     actions.className = 'msg-actions';
     actions.append(this.actionButton('reply', t('quote'), m.id));
@@ -210,8 +210,4 @@ export class ChatView {
     const d = new Date(ms);
     return d.toDateString() === new Date().toDateString() ? this.timeFormat.format(d) : this.dayTimeFormat.format(d);
   }
-}
-
-function t(key: string, params?: Record<string, string | number>): string {
-  return I18N.t(key, params);
 }

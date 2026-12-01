@@ -6,7 +6,8 @@
  * Approach:
  * 1. Normalize the name (lowercase, strip accents, replace lookalike and
  *    leetspeak characters, remove everything except a–z, collapse doubled letters)
- * 2. Blocked if it contains a reserved word
+ * 2. Blocked if the name or one of its words starts or ends with a reserved word
+ *    ("Der Admin", "AdminBob", "Support-Team"), but not if it is only inside a word ("Badminton")
  * 3. ... or if the whole name is very similar to one (Damerau-Levenshtein distance,
  *    i.e. how many letters have to be changed/inserted/deleted/swapped)
  * 4. For long words (8+ letters), similar substrings as well
@@ -52,9 +53,9 @@ export function normalizeName(name: string): string {
 export function editDistance(a: string, b: string): number {
   const rows = a.length + 1;
   const cols = b.length + 1;
-  const d: number[][] = Array.from({ length: rows }, (_, i) =>
-    Array.from({ length: cols }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)),
-  );
+  const d: number[][] = Array.from({ length: rows }, () => new Array<number>(cols).fill(0));
+  for (let i = 0; i < rows; i++) d[i]![0] = i;
+  for (let j = 0; j < cols; j++) d[0]![j] = j;
   for (let i = 1; i < rows; i++) {
     for (let j = 1; j < cols; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
@@ -79,15 +80,23 @@ function isSimilar(candidate: string, word: string): boolean {
   return distance <= 2;
 }
 
+/** Words of the name, split at spaces, "_" and "-" and at camelCase boundaries ("AdminBob"). */
+function nameWords(name: string): string[] {
+  return name
+    .split(/[\s_-]+|(?<=\p{Ll})(?=\p{Lu})/u)
+    .map(normalizeName)
+    .filter(Boolean);
+}
+
 export function isReservedName(name: string, reserved: readonly string[] = DEFAULT_RESERVED_NAMES): boolean {
   const candidate = normalizeName(name);
   if (!candidate) return false;
+  const parts = [candidate, ...nameWords(name)];
 
   for (const raw of reserved) {
     const word = normalizeName(raw);
     if (!word) continue;
-    if (candidate.includes(word)) return true;
-    if (isSimilar(candidate, word)) return true;
+    if (parts.some((part) => part.startsWith(word) || part.endsWith(word) || isSimilar(part, word))) return true;
 
     // Also detect long words as a similar substring
     if (word.length >= 8) {

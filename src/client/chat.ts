@@ -37,6 +37,11 @@ const reasonInput = document.getElementById('reason') as HTMLTextAreaElement;
 const reportStatus = document.getElementById('report-status') as HTMLParagraphElement;
 const reportCancel = document.getElementById('report-cancel') as HTMLButtonElement;
 
+const quoteBar = document.getElementById('quote-bar') as HTMLDivElement;
+const quoteName = document.getElementById('quote-name') as HTMLElement;
+const quoteText = document.getElementById('quote-text') as HTMLSpanElement;
+const quoteCancel = document.getElementById('quote-cancel') as HTMLButtonElement;
+
 let pollDelay = POLL_MIN_MS;
 let pollTimer: number | undefined;
 let lastSeenId: number | null = null; // null = first load, no notifications then
@@ -44,11 +49,6 @@ let cooldownUntil = 0;
 let cooldownTimer: number | undefined;
 let reportingId: number | null = null;
 let quoting: Message | null = null;
-
-const quoteBar = document.getElementById('quote-bar') as HTMLDivElement;
-const quoteName = document.getElementById('quote-name') as HTMLElement;
-const quoteText = document.getElementById('quote-text') as HTMLSpanElement;
-const quoteCancel = document.getElementById('quote-cancel') as HTMLButtonElement;
 
 const view = new ChatView(document.getElementById('chat')!, {
   isOwn,
@@ -124,6 +124,8 @@ function setLive(online: boolean, count = 0): void {
 // if nothing has happened, we only get a tiny response without messages.
 let revision: number | null = null;
 let lastCount = 0;
+/** Several loads can overlap (timer, sending, returning to the tab); only the newest one counts. */
+let loadSeq = 0;
 
 /** Schedule the next poll. Hidden tab without notifications: pause until the user returns. */
 function schedulePoll(): void {
@@ -146,9 +148,11 @@ function slowDown(): void {
 }
 
 async function load(): Promise<void> {
+  const seq = ++loadSeq;
   try {
     const query = revision === null ? '' : `?rev=${revision}`;
     const res = await fetch(`api/messages${query}`, { cache: 'no-store' });
+    if (seq !== loadSeq) return;
     if (!res.ok) {
       setLive(false);
       slowDown();
@@ -157,6 +161,7 @@ async function load(): Promise<void> {
     const data = (await res.json()) as
       | { rev: number; unchanged: true; retryAfter?: number }
       | { rev: number; unchanged?: false; messages: Message[]; retryAfter?: number };
+    if (seq !== loadSeq) return;
     const firstLoad = revision === null;
     revision = data.rev;
     if (data.unchanged) {
@@ -180,6 +185,7 @@ async function load(): Promise<void> {
     syncCooldown(data.retryAfter ?? 0);
     view.render(data.messages);
   } catch {
+    if (seq !== loadSeq) return;
     // Network error: try again later, with a growing interval
     setLive(false);
     slowDown();

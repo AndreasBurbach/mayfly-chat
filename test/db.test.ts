@@ -84,6 +84,18 @@ test('admin: unhide / hide directly', () => {
   assert.equal(db.setHidden(424242, true), false);
 });
 
+test('admin: resolving without open reports changes nothing', () => {
+  const db = new ChatDb(':memory:');
+  const t0 = Date.now();
+  const m = db.insertMessage('A', 'Text', 'a', t0);
+  db.reportMessage(m.id, 'grund', 'b', t0);
+  assert.equal(db.resolveReports(m.id, false), true); // first admin: keep hidden
+  const revision = db.revision;
+  assert.equal(db.resolveReports(m.id, true), false); // second admin, stale page: unhide
+  assert.equal(db.isVisible(m.id, t0), false);
+  assert.equal(db.revision, revision);
+});
+
 test('quotes: text only while the original is visible', () => {
   const db = new ChatDb(':memory:');
   const t0 = Date.now();

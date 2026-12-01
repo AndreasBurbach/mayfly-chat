@@ -10,11 +10,9 @@
 // so light/dark mode matches automatically.
 
 // Same drawing as the logo (24-unit grid): body, tail filaments, wing; head drawn separately
-const FLY = new Path2D(
-  'M6.4 15c3.6.6 7.6 0 10.6-2.5M17 12.5c2-2.1 3.4-4.7 4.3-7.7M17 12.5c2.4-.9 4.4-2.1 5.8-3.7' +
-    'M8.2 14.8c.4-4.8 2.4-8.4 5.2-10-.2 3.8-1.1 7.2-2.6 10.1',
-);
-const WING = new Path2D('M8.2 14.8c.4-4.8 2.4-8.4 5.2-10-.2 3.8-1.1 7.2-2.6 10.1');
+const WING_PATH = 'M8.2 14.8c.4-4.8 2.4-8.4 5.2-10-.2 3.8-1.1 7.2-2.6 10.1';
+const FLY = new Path2D('M6.4 15c3.6.6 7.6 0 10.6-2.5M17 12.5c2-2.1 3.4-4.7 4.3-7.7M17 12.5c2.4-.9 4.4-2.1 5.8-3.7' + WING_PATH);
+const WING = new Path2D(WING_PATH);
 /** Direction the head points in the drawing (from abdomen to head). */
 const HEAD = Math.atan2(15 - 12.5, 6.4 - 17);
 /** Center of the drawing, used as the rotation pivot. */

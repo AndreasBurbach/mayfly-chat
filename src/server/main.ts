@@ -4,7 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { extname, resolve, sep } from 'node:path';
-import { ChatDb, type PublicMessage } from './db.ts';
+import { ChatDb, MESSAGE_COOLDOWN_MS, type PublicMessage } from './db.ts';
 import { clientIp, hashIp } from './ip.ts';
 import { FailureLimiter } from './limiter.ts';
 import { DEFAULT_RESERVED_NAMES, isReservedName } from './names.ts';
@@ -27,6 +27,7 @@ const RESERVED_NAMES = [
  * flooding from many IP addresses (VPNs, Tor, botnets), which the per-IP limit can't stop.
  */
 const GLOBAL_MESSAGES_PER_MINUTE = Number(process.env.GLOBAL_MESSAGES_PER_MINUTE ?? 30);
+const GLOBAL_WINDOW_MS = 60 * 1000;
 
 const LIMITS = { name: 30, text: 500, reason: 300 } as const;
 const MAX_BODY_BYTES = 16 * 1024;
@@ -134,6 +135,22 @@ function plainField(value: unknown, field: keyof typeof LIMITS, opts: { required
   return text;
 }
 
+function requestIpHash(req: IncomingMessage): string {
+  return hashIp(clientIp(req, TRUST_PROXY), IP_SECRET);
+}
+
+function sendRetryLater(res: ServerResponse, code: string, error: string, retryAfter: number): void {
+  sendJson(res, 429, { code, error, retryAfter }, { 'Retry-After': String(retryAfter) });
+}
+
+function replyToId(value: unknown): number | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
+    throw new HttpError(400, 'reply_invalid', 'replyTo must be a message ID.');
+  }
+  return value;
+}
+
 function messageId(raw: string | undefined): number {
   const id = Number(raw);
   if (!Number.isSafeInteger(id) || id <= 0) throw new HttpError(404, 'not_found', 'Not found.');
@@ -143,7 +160,7 @@ function messageId(raw: string | undefined): number {
 /** Checks the admin password; after 5 failed attempts within 15 minutes the IP is temporarily locked out. */
 async function requireAdmin(req: IncomingMessage): Promise<void> {
   if (!ADMIN_PASSWORD) throw new HttpError(404, 'not_found', 'Not found.');
-  const key = hashIp(clientIp(req, TRUST_PROXY), IP_SECRET);
+  const key = requestIpHash(req);
   const now = Date.now();
 
   const wait = adminFailures.retryAfterMs(key, now);
@@ -155,8 +172,9 @@ async function requireAdmin(req: IncomingMessage): Promise<void> {
     });
   }
 
+  // Node reads header bytes as Latin-1; turning them back into bytes gives the UTF-8 the client sent.
   const header = req.headers.authorization ?? '';
-  const given = header.startsWith('Bearer ') ? header.slice(7) : '';
+  const given = Buffer.from(header.startsWith('Bearer ') ? header.slice(7) : '', 'latin1');
   const a = createHash('sha256').update(given).digest();
   const b = createHash('sha256').update(ADMIN_PASSWORD).digest();
   if (!timingSafeEqual(a, b)) {
@@ -268,7 +286,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (path === '/api/messages' && method === 'GET') {
     // Include the remaining wait time so the countdown stays correct after a reload / in other tabs.
     // The IP hash is only computed for this, not stored.
-    const ipHash = hashIp(clientIp(req, TRUST_PROXY), IP_SECRET);
+    const ipHash = requestIpHash(req);
     const retryAfter = Math.ceil(db.cooldownRemaining(ipHash, now) / 1000);
     const revision = db.revision;
     // Client is already up to date: just reply briefly with "unchanged"
@@ -285,47 +303,34 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (name && isReservedName(name, RESERVED_NAMES)) {
       throw new HttpError(400, 'name_reserved', 'This name is reserved.');
     }
-    const replyTo = body.replyTo ?? null;
-    if (replyTo !== null && !(Number.isSafeInteger(replyTo) && (replyTo as number) > 0)) {
-      throw new HttpError(400, 'reply_invalid', 'replyTo must be a message ID.');
-    }
-    const ipHash = hashIp(clientIp(req, TRUST_PROXY), IP_SECRET);
+    const replyTo = replyToId(body.replyTo);
+    const ipHash = requestIpHash(req);
 
     // Node is single-threaded and SQLite is synchronous, so check + insert is atomic.
     const wait = db.cooldownRemaining(ipHash, now);
     if (wait > 0) {
       const retryAfter = Math.ceil(wait / 1000);
-      return sendJson(
-        res,
-        429,
-        { code: 'rate_limited', error: `Please wait ${retryAfter} more seconds.`, retryAfter },
-        { 'Retry-After': String(retryAfter) },
-      );
+      return sendRetryLater(res, 'rate_limited', `Please wait ${retryAfter} more seconds.`, retryAfter);
     }
     // Global limit for everyone together (protects against floods from many IPs)
-    const recent = db.recentMessageStats(now - 60_000);
+    const recent = db.recentMessageStats(now - GLOBAL_WINDOW_MS);
     if (recent.count >= GLOBAL_MESSAGES_PER_MINUTE) {
-      const retryAfter = Math.max(1, Math.ceil(((recent.oldest ?? now) + 60_000 - now) / 1000));
-      return sendJson(
-        res,
-        429,
-        { code: 'busy', error: `The chat is very busy. Please try again in ${retryAfter} seconds.`, retryAfter },
-        { 'Retry-After': String(retryAfter) },
-      );
+      const retryAfter = Math.max(1, Math.ceil(((recent.oldest ?? now) + GLOBAL_WINDOW_MS - now) / 1000));
+      return sendRetryLater(res, 'busy', `The chat is very busy. Please try again in ${retryAfter} seconds.`, retryAfter);
     }
     // Quoting is only allowed while the original is visible (not reported, not expired)
-    if (replyTo !== null && !db.isVisible(replyTo as number, now)) {
+    if (replyTo !== null && !db.isVisible(replyTo, now)) {
       throw new HttpError(400, 'reply_not_found', 'The quoted message is no longer available.');
     }
-    const message = db.insertMessage(name, text, ipHash, now, replyTo as number | null);
-    return sendJson(res, 201, { message, retryAfter: 60 });
+    const message = db.insertMessage(name, text, ipHash, now, replyTo);
+    return sendJson(res, 201, { message, retryAfter: MESSAGE_COOLDOWN_MS / 1000 });
   }
 
   const reportMatch = /^\/api\/messages\/(\d+)\/report$/.exec(path);
   if (reportMatch && method === 'POST') {
     const body = await readJson(req);
     const reason = plainField(body.reason, 'reason', { required: true, multiline: true });
-    const ipHash = hashIp(clientIp(req, TRUST_PROXY), IP_SECRET);
+    const ipHash = requestIpHash(req);
     const result = db.reportMessage(messageId(reportMatch[1]), reason, ipHash, now);
     if (result === 'not-found') throw new HttpError(404, 'not_found', 'Message not found.');
     if (result === 'rate-limited') {

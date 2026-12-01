@@ -34,7 +34,12 @@ const allEmpty = document.getElementById('all-empty') as HTMLParagraphElement;
 const refresh = document.getElementById('refresh') as HTMLButtonElement;
 
 // Password is kept in memory only; after a reload it must be entered again.
+// Stored as its UTF-8 bytes, because a header may only contain characters up to U+00FF.
 let password = '';
+
+function headerSafe(text: string): string {
+  return String.fromCharCode(...new TextEncoder().encode(text));
+}
 
 const dateTime = new Intl.DateTimeFormat(I18N.locale, { dateStyle: 'short', timeStyle: 'short' });
 
@@ -69,13 +74,18 @@ function messageBody(m: { id: number; name: string; createdAt: number }, state: 
   return [meta, quote];
 }
 
+function reportState(m: ReportedMessage): string {
+  if (m.deleted) return t('admin.state.deleted');
+  if (m.hidden) return t('admin.state.hidden');
+  return t('admin.state.visible');
+}
+
 function renderReports(messages: ReportedMessage[]): void {
   reportEmpty.hidden = messages.length > 0;
   reportList.replaceChildren(
     ...messages.map((m) => {
       const li = document.createElement('li');
       li.className = 'card';
-      const state = t(`admin.state.${m.deleted ? 'deleted' : m.hidden ? 'hidden' : 'visible'}`);
 
       const heading = document.createElement('p');
       heading.className = 'label';
@@ -97,7 +107,7 @@ function renderReports(messages: ReportedMessage[]): void {
       const keep = button(t('admin.keepHidden'), 'danger', () => void resolveReports(m.id, 'keep-hidden'));
       actions.append(unhide, keep);
 
-      li.append(...messageBody(m, state, m.text), heading, reasons, actions);
+      li.append(...messageBody(m, reportState(m), m.text), heading, reasons, actions);
       return li;
     }),
   );
@@ -162,7 +172,7 @@ async function setHidden(id: number, hidden: boolean): Promise<void> {
 
 loginForm.addEventListener('submit', async (event) => {
   event.preventDefault();
-  password = passwordInput.value;
+  password = headerSafe(passwordInput.value);
   loginStatus.textContent = '';
   if (await load()) {
     loginForm.hidden = true;
