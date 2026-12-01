@@ -10,17 +10,21 @@
   "type": "module",
   "description": "A simple anonymous chat room: one message per minute, report function, messages disappear after 24 hours.",
   "config": {
-    "siteUrl": "https://nolux.dev/eintagsfliege-chat"
+    "siteUrls": {
+      "en": "https://nolux.dev/mayfly-chat",
+      "de": "https://nolux.dev/eintagsfliege-chat"
+    }
   },
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.client.json && tsc -p tsconfig.sw.json && node scripts/seo.ts",
-    "seo": "node scripts/seo.ts",
+    "build": "tsc -p tsconfig.client.json && tsc -p tsconfig.sw.json && node scripts/pages.ts",
+    "pages": "node scripts/pages.ts",
     "start": "node --disable-warning=ExperimentalWarning src/server/main.ts",
     "dev": "npm run build && npm start",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.sw.json --noEmit",
+    "pretest": "npm run build",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.ts\"",
     "icons": "node scripts/icons.ts"
   },

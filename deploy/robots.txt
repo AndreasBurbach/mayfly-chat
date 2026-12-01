@@ -1,9 +1,13 @@
 # Mayfly Chat / Eintagsfliege – rules for search engines.
 # This file belongs at the ROOT of the domain (https://nolux.dev/robots.txt).
 # If a robots.txt already exists there, copy the lines below into the existing one.
+# Chat content (API) and the admin page must not be indexed.
 
 User-agent: *
+Disallow: /mayfly-chat/api/
+Disallow: /mayfly-chat/admin
 Disallow: /eintagsfliege-chat/api/
 Disallow: /eintagsfliege-chat/admin
 
+Sitemap: https://nolux.dev/mayfly-chat/sitemap.xml
 Sitemap: https://nolux.dev/eintagsfliege-chat/sitemap.xml

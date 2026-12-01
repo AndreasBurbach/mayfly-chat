@@ -75,6 +75,7 @@ export class ChatDb {
       );
       CREATE INDEX IF NOT EXISTS idx_messages_ip      ON messages (ip_hash, created_at);
       CREATE INDEX IF NOT EXISTS idx_messages_visible ON messages (deleted, hidden, created_at);
+      CREATE INDEX IF NOT EXISTS idx_messages_created ON messages (created_at);
 
       CREATE TABLE IF NOT EXISTS reports (
         id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -162,6 +163,14 @@ export class ChatDb {
       .get(ipHash) as { last: number | null };
     if (row.last === null) return 0;
     return Math.max(0, row.last + MESSAGE_COOLDOWN_MS - now);
+  }
+
+  /** How many messages were written since `since` by everyone together, and when the oldest of them was. */
+  recentMessageStats(since: number): { count: number; oldest: number | null } {
+    const row = this.db
+      .prepare(`SELECT COUNT(*) AS count, MIN(created_at) AS oldest FROM messages WHERE created_at > ?`)
+      .get(since) as { count: number; oldest: number | null };
+    return { count: Number(row.count), oldest: row.oldest === null ? null : Number(row.oldest) };
   }
 
   insertMessage(name: string, text: string, ipHash: string, now: number, replyTo: number | null = null): PublicMessage {

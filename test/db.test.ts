@@ -112,7 +112,17 @@ test('revision changes only on visible changes', () => {
   assert.notEqual(db.revision, r2);
 });
 
-test('migration: old database without reply_to gets extended', () => {
+test('global message statistics for the flood limit', () => {
+  const db = new ChatDb(':memory:');
+  const t0 = Date.now();
+  db.insertMessage('A', 'old', 'a', t0 - 120_000);
+  db.insertMessage('B', 'one', 'b', t0 - 30_000);
+  db.insertMessage('C', 'two', 'c', t0 - 10_000);
+  assert.deepEqual(db.recentMessageStats(t0 - 60_000), { count: 2, oldest: t0 - 30_000 });
+  assert.deepEqual(db.recentMessageStats(t0), { count: 0, oldest: null });
+});
+
+test('migration:old database without reply_to gets extended', () => {
   const file = join(tmpdir(), `eintagsfliege-test-${process.pid}-${Date.now()}.db`);
   const t0 = Date.now();
   const raw = new DatabaseSync(file);

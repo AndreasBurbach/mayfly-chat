@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { readFileSync, type Stats } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -21,12 +22,38 @@ const RESERVED_NAMES = [
   ...(process.env.RESERVED_NAMES ?? '').split(',').map((n) => n.trim()).filter(Boolean),
 ];
 
+/**
+ * Upper limit for messages from ALL users together per minute. Protects against
+ * flooding from many IP addresses (VPNs, Tor, botnets), which the per-IP limit can't stop.
+ */
+const GLOBAL_MESSAGES_PER_MINUTE = Number(process.env.GLOBAL_MESSAGES_PER_MINUTE ?? 30);
+
 const LIMITS = { name: 30, text: 500, reason: 300 } as const;
 const MAX_BODY_BYTES = 16 * 1024;
 /** Admin login: at most 5 failed attempts per 15 minutes per IP */
 const adminFailures = new FailureLimiter(5, 15 * 60 * 1000);
 
-const PUBLIC_DIR = resolve(import.meta.dirname, '../../public');
+const ROOT_DIR = resolve(import.meta.dirname, '../..');
+const PUBLIC_DIR = resolve(ROOT_DIR, 'public');
+
+/**
+ * Public addresses per language (package.json "config.siteUrls", overridable with
+ * SITE_URL_EN / SITE_URL_DE). In production Caddy strips the path prefix; for local
+ * development the server understands the prefixes itself, e.g. /eintagsfliege-chat/.
+ * German pages live in public/de/, English ones (the default) directly in public/.
+ */
+const DEFAULT_LANG = 'en';
+const SITE_PREFIXES: { lang: string; prefix: string }[] = (() => {
+  const pkg = JSON.parse(readFileSync(resolve(ROOT_DIR, 'package.json'), 'utf8')) as {
+    config?: { siteUrls?: Record<string, string> };
+  };
+  return Object.entries(pkg.config?.siteUrls ?? {})
+    .map(([lang, url]) => {
+      const fromEnv = process.env[`SITE_URL_${lang.toUpperCase()}`];
+      return { lang, prefix: new URL(fromEnv || url).pathname.replace(/\/*$/, '/') };
+    })
+    .filter((s) => s.prefix !== '/');
+})();
 
 const db = new ChatDb(DB_PATH);
 const IP_SECRET = process.env.IP_HASH_SECRET || db.getOrCreateSecret();
@@ -70,6 +97,13 @@ function sendJson(res: ServerResponse, status: number, body: unknown, headers: R
 }
 
 async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+  // Only real JSON requests. A form on another website can only send text/plain or
+  // form data without the browser asking our server first (CORS preflight); requiring
+  // application/json stops other sites from posting through their visitors' browsers.
+  const type = (req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
+  if (type !== 'application/json') {
+    throw new HttpError(415, 'unsupported_media_type', 'Content-Type must be application/json.');
+  }
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
@@ -146,26 +180,45 @@ const CONTENT_TYPES: Record<string, string> = {
   '.xml': 'application/xml; charset=utf-8',
 };
 
+/** Finds a file below public/ (path traversal is blocked); null if it doesn't exist. */
+async function findFile(rel: string): Promise<{ file: string; info: Stats } | null> {
+  const file = resolve(PUBLIC_DIR, '.' + rel);
+  if (!file.startsWith(PUBLIC_DIR + sep)) return null;
+  try {
+    const info = await stat(file);
+    return info.isFile() ? { file, info } : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Static files (for running without Caddy, or locally). With ETag: the browser
  * asks "has the file changed?" and, if not, only gets an empty 304.
+ * For a non-default language, public/<lang>/ is tried first (pages, manifest,
+ * sitemap), then public/ (shared files like CSS, JS, icons) – just like Caddy's try_files.
  */
-async function serveStatic(pathname: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
-  let rel = decodeURIComponent(pathname);
-  if (rel === '/') rel = '/index.html';
+async function serveStatic(pathname: string, lang: string | null, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  let rel: string;
+  try {
+    rel = decodeURIComponent(pathname);
+  } catch {
+    throw new HttpError(400, 'bad_request', 'Malformed URL.'); // e.g. "/%E0%A4%A"
+  }
+  if (rel.endsWith('/')) rel += 'index.html';
   else if (!extname(rel)) rel += '.html'; // /datenschutz -> datenschutz.html
 
-  const file = resolve(PUBLIC_DIR, '.' + rel);
-  const type = CONTENT_TYPES[extname(file)];
-  if (!file.startsWith(PUBLIC_DIR + sep) || !type) throw new HttpError(404, 'not_found', 'Not found.');
+  const type = CONTENT_TYPES[extname(rel)];
+  if (!type || rel.includes('\0')) throw new HttpError(404, 'not_found', 'Not found.');
 
-  let info: Awaited<ReturnType<typeof stat>>;
-  try {
-    info = await stat(file);
-    if (!info.isFile()) throw new Error('not a file');
-  } catch {
-    throw new HttpError(404, 'not_found', 'Not found.');
+  const candidates = lang && lang !== DEFAULT_LANG ? [`/${lang}${rel}`, rel] : [rel];
+  let found: Awaited<ReturnType<typeof findFile>> = null;
+  for (const candidate of candidates) {
+    found = await findFile(candidate);
+    if (found) break;
   }
+  if (!found) throw new HttpError(404, 'not_found', 'Not found.');
+  const { file, info } = found;
   const etag = `W/"${info.size.toString(36)}-${Math.floor(info.mtimeMs).toString(36)}"`;
   const headers = { ...SECURITY_HEADERS, 'Content-Type': type, 'Cache-Control': 'no-cache', ETag: etag };
 
@@ -192,9 +245,25 @@ function currentMessages(now: number): PublicMessage[] {
 // ---------- Routes ----------
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://localhost');
-  const path = url.pathname;
+  let path = url.pathname;
   const method = req.method ?? 'GET';
   const now = Date.now();
+
+  // Language prefix like /eintagsfliege-chat/ (only when running without Caddy, e.g. locally)
+  let lang: string | null = null;
+  for (const site of SITE_PREFIXES) {
+    if (path === site.prefix.slice(0, -1)) {
+      // Relative links only work with a trailing slash
+      res.writeHead(308, { Location: site.prefix + url.search });
+      res.end();
+      return;
+    }
+    if (path.startsWith(site.prefix)) {
+      path = path.slice(site.prefix.length - 1);
+      lang = site.lang;
+      break;
+    }
+  }
 
   if (path === '/api/messages' && method === 'GET') {
     // Include the remaining wait time so the countdown stays correct after a reload / in other tabs.
@@ -230,6 +299,17 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         res,
         429,
         { code: 'rate_limited', error: `Please wait ${retryAfter} more seconds.`, retryAfter },
+        { 'Retry-After': String(retryAfter) },
+      );
+    }
+    // Global limit for everyone together (protects against floods from many IPs)
+    const recent = db.recentMessageStats(now - 60_000);
+    if (recent.count >= GLOBAL_MESSAGES_PER_MINUTE) {
+      const retryAfter = Math.max(1, Math.ceil(((recent.oldest ?? now) + 60_000 - now) / 1000));
+      return sendJson(
+        res,
+        429,
+        { code: 'busy', error: `The chat is very busy. Please try again in ${retryAfter} seconds.`, retryAfter },
         { 'Retry-After': String(retryAfter) },
       );
     }
@@ -288,7 +368,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   if (path.startsWith('/api/')) throw new HttpError(404, 'not_found', 'Not found.');
   if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'method_not_allowed', 'Method not allowed.');
-  return serveStatic(path, req, res);
+  return serveStatic(path, lang, req, res);
 }
 
 const server = createServer((req, res) => {
@@ -305,15 +385,20 @@ const server = createServer((req, res) => {
 
 // ---------- Cleanup job: hide after 24h, delete permanently after 48h ----------
 function runCleanup(): void {
-  const now = Date.now();
-  const expired = db.expireOld(now);
-  const purged = db.purgeOld(now);
-  adminFailures.prune(now);
-  if (expired.messages || expired.reports) {
-    console.log(`Cleanup: ${expired.messages} messages marked as deleted, ${expired.reports} report IPs removed.`);
-  }
-  if (purged.messages || purged.reports) {
-    console.log(`Cleanup: ${purged.messages} messages and ${purged.reports} reports permanently deleted.`);
+  // An error here (e.g. disk full) must not take the whole chat down: log it and try again next minute.
+  try {
+    const now = Date.now();
+    const expired = db.expireOld(now);
+    const purged = db.purgeOld(now);
+    adminFailures.prune(now);
+    if (expired.messages || expired.reports) {
+      console.log(`Cleanup: ${expired.messages} messages marked as deleted, ${expired.reports} report IPs removed.`);
+    }
+    if (purged.messages || purged.reports) {
+      console.log(`Cleanup: ${purged.messages} messages and ${purged.reports} reports permanently deleted.`);
+    }
+  } catch (err) {
+    console.error('Cleanup failed, will retry in a minute:', err);
   }
 }
 runCleanup();

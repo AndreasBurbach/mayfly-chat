@@ -90,6 +90,50 @@ test('search engines: API is not indexed, sitemap is served', async () => {
   assert.match(html, /The chat that forgets everything after 24 hours\./);
 });
 
+test('other websites cannot post through visitors (only application/json)', async () => {
+  // A form on another site can send text/plain without the browser asking us first
+  const res = await fetch(`${BASE}/api/messages`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain', Origin: 'https://evil.example' },
+    body: JSON.stringify({ name: 'Other site', text: 'posted from another website' }),
+  });
+  assert.equal(res.status, 415);
+  assert.equal((await res.json()).code, 'unsupported_media_type');
+});
+
+test('malformed URLs get 400 instead of 500', async () => {
+  const res = await fetch(`${BASE}/%E0%A4%A`);
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).code, 'bad_request');
+});
+
+test('language addresses: English and German pages, shared files and API', async () => {
+  // Without trailing slash -> redirect (relative links need it)
+  const redirect = await fetch(`${BASE}/eintagsfliege-chat`, { redirect: 'manual' });
+  assert.equal(redirect.status, 308);
+  assert.equal(redirect.headers.get('location'), '/eintagsfliege-chat/');
+
+  const de = await (await fetch(`${BASE}/eintagsfliege-chat/`)).text();
+  assert.match(de, /<html lang="de">/);
+  assert.match(de, /Der Chat, der nach 24 Stunden alles vergisst\./);
+  assert.match(de, /<link rel="canonical" href="https:\/\/nolux\.dev\/eintagsfliege-chat\/">/);
+  assert.match(de, /<meta name="alternate-page" content="\/mayfly-chat\/">/);
+
+  const en = await (await fetch(`${BASE}/mayfly-chat/datenschutz`)).text();
+  assert.match(en, /<html lang="en">/);
+  assert.match(en, /<meta name="alternate-page" content="\/eintagsfliege-chat\/datenschutz">/);
+
+  // Shared files come from public/, language files from public/de/
+  assert.equal((await fetch(`${BASE}/eintagsfliege-chat/style.css`)).status, 200);
+  const manifest = await (await fetch(`${BASE}/eintagsfliege-chat/manifest.webmanifest`)).json();
+  assert.equal(manifest.name, 'Eintagsfliege');
+  assert.match(await (await fetch(`${BASE}/eintagsfliege-chat/sitemap.xml`)).text(), /<loc>https:\/\/nolux\.dev\/eintagsfliege-chat\/<\/loc>/);
+
+  // The API works below both prefixes (same chat room)
+  const api = await (await fetch(`${BASE}/eintagsfliege-chat/api/messages`)).json();
+  assert.ok(Array.isArray(api.messages));
+});
+
 test('static files: ETag, unchanged -> 304 without body', async () => {
   const first = await fetch(`${BASE}/style.css`);
   const etag = first.headers.get('etag');

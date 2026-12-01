@@ -68,9 +68,31 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
-/* Bilingual pages: only show the language that prefs.js set on <html>. */
-html[lang="de"] body [lang="en"]:not([data-action]),
-html[lang="en"] body [lang="de"]:not([data-action]) { display: none !important; }
+/* Bilingual pages (privacy, legal notice): only show the language of the page (<html lang>). */
+html[lang="de"] body [lang="en"]:not([data-action]):not(.lang-hint),
+html[lang="en"] body [lang="de"]:not([data-action]):not(.lang-hint) { display: none !important; }
+
+/* Notice "This page is also available in English / auf Deutsch" */
+.lang-hint {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem .75rem;
+  padding: .35rem 16px;
+  padding-top: max(.35rem, env(safe-area-inset-top));
+  font-size: .85rem;
+  background: var(--brand-bg);
+  color: var(--brand-fg);
+}
+.lang-hint a { color: inherit; font-weight: 600; }
+button.lang-hint-close {
+  padding: .1rem .4rem;
+  background: transparent;
+  color: inherit;
+  font-size: .9rem;
+}
 
 body {
   margin: 0;

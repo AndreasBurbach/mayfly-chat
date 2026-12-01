@@ -1,0 +1,72 @@
+# systemd service for Mayfly Chat / Eintagsfliege
+#
+# Install:
+#   sudo useradd --system --no-create-home --shell /usr/sbin/nologin mayfly
+#   sudo cp deploy/mayfly-chat.service /etc/systemd/system/
+#   sudo cp deploy/mayfly-chat.env.example /etc/mayfly-chat.env   # then edit it
+#   sudo chown root:root /etc/mayfly-chat.env && sudo chmod 600 /etc/mayfly-chat.env
+#   sudo systemctl daemon-reload && sudo systemctl enable --now mayfly-chat
+#
+# The app code lives in /opt/mayfly-chat (read-only for the service), the database in
+# /var/lib/mayfly-chat (created by systemd, only readable by the "mayfly" user).
+
+[Unit]
+Description=Mayfly Chat (Eintagsfliege)
+After=network.target
+
+[Service]
+Type=simple
+User=mayfly
+Group=mayfly
+WorkingDirectory=/opt/mayfly-chat
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning src/server/main.ts
+
+# Only reachable locally (Caddy in front), real client IP via X-Forwarded-For
+Environment=HOST=127.0.0.1
+Environment=PORT=3000
+Environment=TRUST_PROXY=1
+Environment=DB_PATH=/var/lib/mayfly-chat/chat.db
+# Secrets (ADMIN_PASSWORD, optionally RESERVED_NAMES, GLOBAL_MESSAGES_PER_MINUTE)
+EnvironmentFile=/etc/mayfly-chat.env
+
+# Restart automatically after a crash
+Restart=always
+RestartSec=2
+
+# Database folder: /var/lib/mayfly-chat, owned by the service user, mode 0700
+StateDirectory=mayfly-chat
+StateDirectoryMode=0700
+UMask=0077
+
+# ---------- Hardening ----------
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# The chat never needs to connect anywhere; it only answers Caddy on localhost
+IPAddressDeny=any
+IPAddressAllow=localhost
+# Limits, so a bug can't take down the whole server
+MemoryMax=512M
+TasksMax=64
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target
