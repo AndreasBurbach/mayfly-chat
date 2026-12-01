@@ -1,13 +1,13 @@
-// ChatView: zeigt den Nachrichtenverlauf in einem eigenen Scrollbereich an.
+// ChatView: shows the message history in its own scroll area.
 //
-// - eigene Nachrichten rechts, fremde links (wie bei Messengern üblich)
-// - bleibt unten "kleben", solange man unten ist
-// - wer hochgescrollt hat, wird nicht weggerissen, sondern sieht einen
-//   Button "↓ Neue Nachrichten"
+// - own messages on the right, others on the left (as usual in messengers)
+// - stays "stuck" to the bottom as long as you are at the bottom
+// - if you have scrolled up, you are not yanked away but see a
+//   "↓ New messages" button
 //
-// I18N kommt aus prefs.ts, das vorher im <head> geladen wird.
+// I18N comes from prefs.ts, which is loaded earlier in the <head>.
 
-/** Zitierte Nachricht; Text/Name nur, solange das Original sichtbar ist. */
+/** Quoted message; text/name only while the original is visible. */
 export type QuotedMessage = { id: number; available: true; name: string; text: string } | { id: number; available: false };
 
 export interface Message {
@@ -24,7 +24,7 @@ export interface ChatViewOptions {
   onQuote: (message: Message) => void;
 }
 
-/** Wie nah (in px) man am unteren Rand sein muss, um als "unten" zu gelten. */
+/** How close (in px) you must be to the bottom edge to count as "at the bottom". */
 const STICKY_THRESHOLD = 80;
 
 export class ChatView {
@@ -37,7 +37,7 @@ export class ChatView {
   private lastRendered = '';
   private lastId = 0;
   private firstRender = true;
-  /** Ist man gerade unten? Dann bleibt man auch bei neuen Nachrichten / Größenänderung unten. */
+  /** Are we currently at the bottom? Then we stay there on new messages / resizes too. */
   private stick = true;
 
   private readonly timeFormat = new Intl.DateTimeFormat(I18N.locale, { hour: '2-digit', minute: '2-digit' });
@@ -59,8 +59,8 @@ export class ChatView {
       this.stick = this.isNearBottom();
       if (this.stick) this.jump.hidden = true;
     });
-    // Wird der Bereich kleiner (Handy-Tastatur geht auf, Eingabefeld wächst, Fenster
-    // wird verkleinert, Drehen), bleibt die neueste Nachricht sichtbar.
+    // If the area shrinks (mobile keyboard opens, input grows, window is
+    // resized, device is rotated), the newest message stays visible.
     new ResizeObserver(() => {
       if (this.stick) this.scroller.scrollTop = this.scroller.scrollHeight;
     }).observe(this.scroller);
@@ -90,13 +90,13 @@ export class ChatView {
     this.jump.hidden = true;
   }
 
-  /** Springt zur (zitierten) Nachricht und hebt sie kurz hervor. */
+  /** Jumps to the (quoted) message and briefly highlights it. */
   scrollToMessage(id: number): void {
     const li = this.list.querySelector<HTMLLIElement>(`li[data-id="${id}"]`);
     if (!li) return;
     li.scrollIntoView({ block: 'center', behavior: 'smooth' });
     li.classList.remove('flash');
-    void li.offsetWidth; // Animation neu starten, falls sie gerade noch läuft
+    void li.offsetWidth; // restart the animation in case it is still running
     li.classList.add('flash');
     window.setTimeout(() => li.classList.remove('flash'), 1600);
   }
@@ -135,15 +135,15 @@ export class ChatView {
     meta.className = 'meta';
 
     if (own) {
-      // für Screenreader: "Du:" vor dem Namen, optisch reicht die Position rechts
+      // for screen readers: "You:" before the name; visually the right-hand position is enough
       const who = document.createElement('span');
       who.className = 'sr-only';
       who.textContent = t('you');
       meta.append(who);
     }
-    // Name steht über jeder Sprechblase, auch über den eigenen
+    // The name sits above every speech bubble, including your own
     const author = document.createElement('strong');
-    author.dir = 'auto'; // Schreibrichtung isolieren, damit RTL-Text das Layout nicht verdreht
+    author.dir = 'auto'; // isolate text direction so RTL text doesn't scramble the layout
     author.textContent = m.name || t('anonymous');
     meta.append(author);
 
@@ -152,7 +152,7 @@ export class ChatView {
     time.textContent = this.formatTime(m.createdAt);
     meta.append(time);
 
-    // Aktionen: Zitieren (immer), Melden (nur bei fremden Nachrichten)
+    // Actions: quote (always), report (only on other people's messages)
     const actions = document.createElement('span');
     actions.className = 'msg-actions';
     actions.append(this.actionButton('reply', t('quote'), m.id));
@@ -162,7 +162,7 @@ export class ChatView {
     li.append(meta);
     if (m.replyTo) li.append(this.renderQuote(m.replyTo));
 
-    // Nur Klartext: textContent statt innerHTML, HTML/Markdown/Links werden nie interpretiert.
+    // Plain text only: textContent instead of innerHTML; HTML/Markdown/links are never interpreted.
     const text = document.createElement('p');
     text.className = 'text';
     text.dir = 'auto';
@@ -181,7 +181,7 @@ export class ChatView {
     return button;
   }
 
-  /** Zitat-Block oben in der Sprechblase; Klick springt zum Original. */
+  /** Quote block at the top of the speech bubble; clicking it jumps to the original. */
   private renderQuote(quote: QuotedMessage): HTMLElement {
     if (!quote.available) {
       const gone = document.createElement('div');

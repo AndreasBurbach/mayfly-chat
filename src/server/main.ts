@@ -9,13 +9,13 @@ import { FailureLimiter } from './limiter.ts';
 import { DEFAULT_RESERVED_NAMES, isReservedName } from './names.ts';
 import { toPlainText } from './text.ts';
 
-// ---------- Konfiguration (über Umgebungsvariablen) ----------
+// ---------- Configuration (via environment variables) ----------
 const PORT = Number(process.env.PORT ?? 3000);
 const HOST = process.env.HOST ?? '127.0.0.1';
 const DB_PATH = process.env.DB_PATH ?? 'data/chat.db';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? '';
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
-/** Zusätzliche reservierte Namen, kommagetrennt, z.B. "Andreas Burbach,HHU" */
+/** Additional reserved names, comma-separated, e.g. "Andreas Burbach,HHU" */
 const RESERVED_NAMES = [
   ...DEFAULT_RESERVED_NAMES,
   ...(process.env.RESERVED_NAMES ?? '').split(',').map((n) => n.trim()).filter(Boolean),
@@ -23,7 +23,7 @@ const RESERVED_NAMES = [
 
 const LIMITS = { name: 30, text: 500, reason: 300 } as const;
 const MAX_BODY_BYTES = 16 * 1024;
-/** Admin-Login: höchstens 5 Fehlversuche pro 15 Minuten und IP */
+/** Admin login: at most 5 failed attempts per 15 minutes per IP */
 const adminFailures = new FailureLimiter(5, 15 * 60 * 1000);
 
 const PUBLIC_DIR = resolve(import.meta.dirname, '../../public');
@@ -31,11 +31,11 @@ const PUBLIC_DIR = resolve(import.meta.dirname, '../../public');
 const db = new ChatDb(DB_PATH);
 const IP_SECRET = process.env.IP_HASH_SECRET || db.getOrCreateSecret();
 
-// ---------- Hilfsfunktionen ----------
+// ---------- Helpers ----------
 
 /**
- * Fehler mit maschinenlesbarem Code. Das Frontend übersetzt den Code in die
- * Sprache des Nutzers; message ist nur ein (deutscher) Fallback.
+ * Error with a machine-readable code. The frontend translates the code into the
+ * user's language; message is only an (English) fallback.
  */
 class HttpError extends Error {
   status: number;
@@ -62,7 +62,7 @@ function sendJson(res: ServerResponse, status: number, body: unknown, headers: R
     ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    // Chat-Inhalte gehören nicht in Suchmaschinen (sie sollen nach 48h wirklich weg sein)
+    // Chat content does not belong in search engines (it should really be gone after 48h)
     'X-Robots-Tag': 'noindex, nofollow, noarchive',
     ...headers,
   });
@@ -74,48 +74,48 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   let size = 0;
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > MAX_BODY_BYTES) throw new HttpError(413, 'body_too_large', 'Anfrage zu groß.');
+    if (size > MAX_BODY_BYTES) throw new HttpError(413, 'body_too_large', 'Request too large.');
     chunks.push(chunk as Buffer);
   }
   try {
     const data: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
     if (data && typeof data === 'object' && !Array.isArray(data)) return data as Record<string, unknown>;
   } catch {
-    // fällt unten durch
+    // falls through to the error below
   }
-  throw new HttpError(400, 'invalid_json', 'Ungültiges JSON.');
+  throw new HttpError(400, 'invalid_json', 'Invalid JSON.');
 }
 
-/** Wandelt ein Eingabefeld in reinen Klartext um und prüft die Länge in Zeichen. */
+/** Converts an input field to plain text and checks its length in characters. */
 function plainField(value: unknown, field: keyof typeof LIMITS, opts: { required: boolean; multiline: boolean }): string {
   if (value !== undefined && value !== null && typeof value !== 'string') {
-    throw new HttpError(400, `${field}_type`, `${field} muss Text sein.`);
+    throw new HttpError(400, `${field}_type`, `${field} must be text.`);
   }
   const text = toPlainText(value ?? '', opts.multiline);
   const max = LIMITS[field];
-  if (opts.required && text.length === 0) throw new HttpError(400, `${field}_empty`, `${field} darf nicht leer sein.`);
+  if (opts.required && text.length === 0) throw new HttpError(400, `${field}_empty`, `${field} must not be empty.`);
   if ([...text].length > max) {
-    throw new HttpError(400, `${field}_too_long`, `${field} darf höchstens ${max} Zeichen lang sein.`, { max });
+    throw new HttpError(400, `${field}_too_long`, `${field} must be at most ${max} characters long.`, { max });
   }
   return text;
 }
 
 function messageId(raw: string | undefined): number {
   const id = Number(raw);
-  if (!Number.isSafeInteger(id) || id <= 0) throw new HttpError(404, 'not_found', 'Nicht gefunden.');
+  if (!Number.isSafeInteger(id) || id <= 0) throw new HttpError(404, 'not_found', 'Not found.');
   return id;
 }
 
-/** Prüft das Admin-Passwort; nach 5 Fehlversuchen in 15 Minuten ist die IP vorübergehend gesperrt. */
+/** Checks the admin password; after 5 failed attempts within 15 minutes the IP is temporarily locked out. */
 async function requireAdmin(req: IncomingMessage): Promise<void> {
-  if (!ADMIN_PASSWORD) throw new HttpError(404, 'not_found', 'Nicht gefunden.');
+  if (!ADMIN_PASSWORD) throw new HttpError(404, 'not_found', 'Not found.');
   const key = hashIp(clientIp(req, TRUST_PROXY), IP_SECRET);
   const now = Date.now();
 
   const wait = adminFailures.retryAfterMs(key, now);
   if (wait > 0) {
     const retryAfter = Math.ceil(wait / 1000);
-    throw new HttpError(429, 'admin_locked', 'Zu viele Fehlversuche.', {
+    throw new HttpError(429, 'admin_locked', 'Too many failed attempts.', {
       retryAfter,
       minutes: Math.ceil(retryAfter / 60),
     });
@@ -127,13 +127,13 @@ async function requireAdmin(req: IncomingMessage): Promise<void> {
   const b = createHash('sha256').update(ADMIN_PASSWORD).digest();
   if (!timingSafeEqual(a, b)) {
     adminFailures.fail(key, now);
-    await sleep(400); // bremst automatisches Durchprobieren zusätzlich
-    throw new HttpError(401, 'wrong_password', 'Falsches Passwort.');
+    await sleep(400); // additionally slows down automated guessing
+    throw new HttpError(401, 'wrong_password', 'Wrong password.');
   }
   adminFailures.reset(key);
 }
 
-// ---------- Statische Dateien ----------
+// ---------- Static files ----------
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -147,8 +147,8 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 
 /**
- * Statische Dateien (für den Betrieb ohne Caddy bzw. lokal). Mit ETag: Der Browser
- * fragt "hat sich die Datei geändert?" und bekommt bei Nein nur ein leeres 304.
+ * Static files (for running without Caddy, or locally). With ETag: the browser
+ * asks "has the file changed?" and, if not, only gets an empty 304.
  */
 async function serveStatic(pathname: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   let rel = decodeURIComponent(pathname);
@@ -157,14 +157,14 @@ async function serveStatic(pathname: string, req: IncomingMessage, res: ServerRe
 
   const file = resolve(PUBLIC_DIR, '.' + rel);
   const type = CONTENT_TYPES[extname(file)];
-  if (!file.startsWith(PUBLIC_DIR + sep) || !type) throw new HttpError(404, 'not_found', 'Nicht gefunden.');
+  if (!file.startsWith(PUBLIC_DIR + sep) || !type) throw new HttpError(404, 'not_found', 'Not found.');
 
   let info: Awaited<ReturnType<typeof stat>>;
   try {
     info = await stat(file);
-    if (!info.isFile()) throw new Error('kein File');
+    if (!info.isFile()) throw new Error('not a file');
   } catch {
-    throw new HttpError(404, 'not_found', 'Nicht gefunden.');
+    throw new HttpError(404, 'not_found', 'Not found.');
   }
   const etag = `W/"${info.size.toString(36)}-${Math.floor(info.mtimeMs).toString(36)}"`;
   const headers = { ...SECURITY_HEADERS, 'Content-Type': type, 'Cache-Control': 'no-cache', ETag: etag };
@@ -179,7 +179,7 @@ async function serveStatic(pathname: string, req: IncomingMessage, res: ServerRe
   res.end(content);
 }
 
-// ---------- Nachrichtenliste, nur bei Änderungen neu berechnen ----------
+// ---------- Message list, recomputed only when something changes ----------
 let listCache: { revision: number; messages: PublicMessage[] } | null = null;
 
 function currentMessages(now: number): PublicMessage[] {
@@ -189,7 +189,7 @@ function currentMessages(now: number): PublicMessage[] {
   return listCache.messages;
 }
 
-// ---------- Routen ----------
+// ---------- Routes ----------
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const path = url.pathname;
@@ -197,12 +197,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const now = Date.now();
 
   if (path === '/api/messages' && method === 'GET') {
-    // Restwartezeit mitschicken, damit der Countdown auch nach Neuladen / in anderen Tabs stimmt.
-    // Der IP-Hash wird dafür nur berechnet, nicht gespeichert.
+    // Include the remaining wait time so the countdown stays correct after a reload / in other tabs.
+    // The IP hash is only computed for this, not stored.
     const ipHash = hashIp(clientIp(req, TRUST_PROXY), IP_SECRET);
     const retryAfter = Math.ceil(db.cooldownRemaining(ipHash, now) / 1000);
     const revision = db.revision;
-    // Client hat schon den aktuellen Stand: nur kurz "unverändert" antworten
+    // Client is already up to date: just reply briefly with "unchanged"
     if (url.searchParams.get('rev') === String(revision)) {
       return sendJson(res, 200, { rev: revision, unchanged: true, retryAfter });
     }
@@ -214,28 +214,28 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const name = plainField(body.name, 'name', { required: false, multiline: false });
     const text = plainField(body.text, 'text', { required: true, multiline: true });
     if (name && isReservedName(name, RESERVED_NAMES)) {
-      throw new HttpError(400, 'name_reserved', 'Dieser Name ist reserviert.');
+      throw new HttpError(400, 'name_reserved', 'This name is reserved.');
     }
     const replyTo = body.replyTo ?? null;
     if (replyTo !== null && !(Number.isSafeInteger(replyTo) && (replyTo as number) > 0)) {
-      throw new HttpError(400, 'reply_invalid', 'replyTo muss eine Nachrichten-ID sein.');
+      throw new HttpError(400, 'reply_invalid', 'replyTo must be a message ID.');
     }
     const ipHash = hashIp(clientIp(req, TRUST_PROXY), IP_SECRET);
 
-    // Node ist single-threaded und SQLite synchron: Prüfen + Einfügen ist dadurch atomar.
+    // Node is single-threaded and SQLite is synchronous, so check + insert is atomic.
     const wait = db.cooldownRemaining(ipHash, now);
     if (wait > 0) {
       const retryAfter = Math.ceil(wait / 1000);
       return sendJson(
         res,
         429,
-        { code: 'rate_limited', error: `Bitte warte noch ${retryAfter} Sekunden.`, retryAfter },
+        { code: 'rate_limited', error: `Please wait ${retryAfter} more seconds.`, retryAfter },
         { 'Retry-After': String(retryAfter) },
       );
     }
-    // Zitieren nur, solange das Original sichtbar ist (nicht gemeldet, nicht abgelaufen)
+    // Quoting is only allowed while the original is visible (not reported, not expired)
     if (replyTo !== null && !db.isVisible(replyTo as number, now)) {
-      throw new HttpError(400, 'reply_not_found', 'Die zitierte Nachricht ist nicht mehr verfügbar.');
+      throw new HttpError(400, 'reply_not_found', 'The quoted message is no longer available.');
     }
     const message = db.insertMessage(name, text, ipHash, now, replyTo as number | null);
     return sendJson(res, 201, { message, retryAfter: 60 });
@@ -247,9 +247,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const reason = plainField(body.reason, 'reason', { required: true, multiline: true });
     const ipHash = hashIp(clientIp(req, TRUST_PROXY), IP_SECRET);
     const result = db.reportMessage(messageId(reportMatch[1]), reason, ipHash, now);
-    if (result === 'not-found') throw new HttpError(404, 'not_found', 'Nachricht nicht gefunden.');
+    if (result === 'not-found') throw new HttpError(404, 'not_found', 'Message not found.');
     if (result === 'rate-limited') {
-      throw new HttpError(429, 'report_rate_limited', 'Zu viele Meldungen. Bitte später erneut versuchen.');
+      throw new HttpError(429, 'report_rate_limited', 'Too many reports. Please try again later.');
     }
     return sendJson(res, 201, { ok: true });
   }
@@ -270,10 +270,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     await requireAdmin(req);
     const body = await readJson(req);
     if (body.action !== 'unhide' && body.action !== 'keep-hidden') {
-      throw new HttpError(400, 'invalid_action', 'action muss "unhide" oder "keep-hidden" sein.');
+      throw new HttpError(400, 'invalid_action', 'action must be "unhide" or "keep-hidden".');
     }
     const found = db.resolveReports(messageId(resolveMatch[1]), body.action === 'unhide');
-    if (!found) throw new HttpError(404, 'not_found', 'Keine offenen Meldungen für diese Nachricht.');
+    if (!found) throw new HttpError(404, 'not_found', 'No open reports for this message.');
     return sendJson(res, 200, { ok: true });
   }
 
@@ -281,13 +281,13 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (hideMatch && method === 'POST') {
     await requireAdmin(req);
     const body = await readJson(req);
-    if (typeof body.hidden !== 'boolean') throw new HttpError(400, 'invalid_action', 'hidden muss true oder false sein.');
-    if (!db.setHidden(messageId(hideMatch[1]), body.hidden)) throw new HttpError(404, 'not_found', 'Nicht gefunden.');
+    if (typeof body.hidden !== 'boolean') throw new HttpError(400, 'invalid_action', 'hidden must be true or false.');
+    if (!db.setHidden(messageId(hideMatch[1]), body.hidden)) throw new HttpError(404, 'not_found', 'Not found.');
     return sendJson(res, 200, { ok: true });
   }
 
-  if (path.startsWith('/api/')) throw new HttpError(404, 'not_found', 'Nicht gefunden.');
-  if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'method_not_allowed', 'Methode nicht erlaubt.');
+  if (path.startsWith('/api/')) throw new HttpError(404, 'not_found', 'Not found.');
+  if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'method_not_allowed', 'Method not allowed.');
   return serveStatic(path, req, res);
 }
 
@@ -297,31 +297,31 @@ const server = createServer((req, res) => {
       sendJson(res, err.status, { code: err.code, error: err.message, ...err.extra });
     } else {
       console.error(err);
-      if (!res.headersSent) sendJson(res, 500, { code: 'internal', error: 'Interner Fehler.' });
+      if (!res.headersSent) sendJson(res, 500, { code: 'internal', error: 'Internal error.' });
       else res.end();
     }
   });
 });
 
-// ---------- Aufräumjob: nach 24h ausblenden, nach 48h endgültig löschen ----------
+// ---------- Cleanup job: hide after 24h, delete permanently after 48h ----------
 function runCleanup(): void {
   const now = Date.now();
   const expired = db.expireOld(now);
   const purged = db.purgeOld(now);
   adminFailures.prune(now);
   if (expired.messages || expired.reports) {
-    console.log(`Aufräumen: ${expired.messages} Nachrichten auf deleted gesetzt, ${expired.reports} Meldungs-IPs entfernt.`);
+    console.log(`Cleanup: ${expired.messages} messages marked as deleted, ${expired.reports} report IPs removed.`);
   }
   if (purged.messages || purged.reports) {
-    console.log(`Aufräumen: ${purged.messages} Nachrichten und ${purged.reports} Meldungen endgültig gelöscht.`);
+    console.log(`Cleanup: ${purged.messages} messages and ${purged.reports} reports permanently deleted.`);
   }
 }
 runCleanup();
 const cleanupTimer = setInterval(runCleanup, 60 * 1000);
 
 server.listen(PORT, HOST, () => {
-  console.log(`Eintagsfliege / Mayfly läuft auf http://${HOST}:${PORT}`);
-  if (!ADMIN_PASSWORD) console.log('Hinweis: ADMIN_PASSWORD ist nicht gesetzt, die Admin-Seite ist deaktiviert.');
+  console.log(`Mayfly Chat running on http://${HOST}:${PORT}`);
+  if (!ADMIN_PASSWORD) console.log('Note: ADMIN_PASSWORD is not set, the admin page is disabled.');
 });
 
 function shutdown(): void {

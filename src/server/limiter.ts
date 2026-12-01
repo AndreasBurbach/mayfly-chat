@@ -1,7 +1,7 @@
 /**
- * Zählt Fehlversuche pro Schlüssel (z.B. IP-Hash) in einem Zeitfenster.
- * Wird für den Admin-Login genutzt: nach zu vielen falschen Passwörtern
- * ist für eine Weile Schluss. Liegt nur im Arbeitsspeicher.
+ * Counts failed attempts per key (e.g. IP hash) within a time window.
+ * Used for the admin login: after too many wrong passwords,
+ * further attempts are blocked for a while. Kept in memory only.
  */
 export class FailureLimiter {
   private readonly max: number;
@@ -13,7 +13,7 @@ export class FailureLimiter {
     this.windowMs = windowMs;
   }
 
-  /** 0 = Versuch erlaubt, sonst Wartezeit in ms. */
+  /** 0 = attempt allowed, otherwise the wait time in ms. */
   retryAfterMs(key: string, now: number): number {
     const recent = this.recent(key, now);
     if (recent.length < this.max) return 0;
@@ -30,7 +30,7 @@ export class FailureLimiter {
     this.failures.delete(key);
   }
 
-  /** Abgelaufene Einträge entfernen, damit die Map nicht wächst. */
+  /** Remove expired entries so the map does not grow. */
   prune(now: number): void {
     for (const key of this.failures.keys()) {
       if (this.recent(key, now).length === 0) this.failures.delete(key);

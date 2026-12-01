@@ -1,10 +1,10 @@
-// Service Worker – nur für Benachrichtigungen.
+// Service worker – for notifications only.
 //
-// Android-Chrome kann Benachrichtigungen ausschließlich über einen Service Worker
-// anzeigen. Dieser hier macht nichts weiter, als beim Klick auf eine
-// Benachrichtigung den Chat-Tab nach vorne zu holen. Kein Caching, kein Push.
+// Chrome on Android can only show notifications through a service worker.
+// This one does nothing more than bring the chat tab to the front when a
+// notification is clicked. No caching, no push.
 //
-// Klassisches Skript (keine imports/exports), wird nach public/sw.js kompiliert.
+// Classic script (no imports/exports), compiled to public/sw.js.
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 

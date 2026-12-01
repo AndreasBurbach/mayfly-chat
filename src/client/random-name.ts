@@ -1,10 +1,10 @@
-// Zufällige Fantasienamen für Leute, die (noch) keinen eigenen Namen gewählt haben,
-// passend zum Thema: Adjektiv + Insekt + Zahl, z.B. "Flinke Libelle 42" / "Swift Firefly 42".
-// Wird nur im Browser erzeugt; gespeichert wird er erst, wenn man selbst etwas tut.
+// Random made-up names for people who haven't chosen their own name (yet),
+// matching the theme: adjective + insect + number, e.g. "Flinke Libelle 42" / "Swift Firefly 42".
+// Generated only in the browser; it is only saved once the user does something themselves.
 
 type Gender = 'm' | 'f' | 'n';
 
-// Adjektiv-Stämme; die Endung hängt vom Geschlecht des Nomens ab (Flinker Käfer, Flinke Biene, Flinkes Heupferd)
+// Adjective stems; the ending depends on the noun's grammatical gender (Flinker Käfer, Flinke Biene, Flinkes Heupferd)
 export const DE_ADJECTIVES = [
   'Flink', 'Sanft', 'Mutig', 'Leis', 'Fröhlich', 'Neugierig', 'Wild', 'Schlau',
   'Wach', 'Kühn', 'Flott', 'Keck', 'Stolz', 'Bunt', 'Frech', 'Ruhig',

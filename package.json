@@ -8,7 +8,7 @@
     "url": "https://github.com/AndreasBurbach/mayfly-chat.git"
   },
   "type": "module",
-  "description": "Ein einfacher anonymer Chatraum: 1 Nachricht pro Minute, Meldefunktion, Nachrichten verschwinden nach 24h.",
+  "description": "A simple anonymous chat room: one message per minute, report function, messages disappear after 24 hours.",
   "config": {
     "siteUrl": "https://nolux.dev/eintagsfliege-chat"
   },

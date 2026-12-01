@@ -1,12 +1,12 @@
-// Merkt sich im Browser, welche Nachrichten man selbst geschrieben hat,
-// damit sie rechts angezeigt werden. Der Server weiß das bewusst nicht:
-// Er kennt nur den IP-Hash, und Leute hinter derselben IP (WLAN, Uni-Netz)
-// würden sonst gegenseitig ihre Nachrichten als "eigene" sehen.
+// Remembers in the browser which messages you wrote yourself, so they are
+// shown on the right. The server deliberately doesn't know this: it only
+// knows the IP hash, and people behind the same IP (Wi-Fi, university network)
+// would otherwise see each other's messages as their "own".
 //
-// Gespeichert werden nur Nachrichten-ID und Zeitpunkt, nach 24h fliegen sie raus.
+// Only the message ID and timestamp are stored; they are dropped after 24h.
 
 const KEY = 'simplechat.own';
-const TTL_MS = 25 * 60 * 60 * 1000; // etwas länger als die 24h Sichtbarkeit
+const TTL_MS = 25 * 60 * 60 * 1000; // a bit longer than the 24h visibility
 
 let own = read();
 
@@ -30,12 +30,12 @@ function write(): void {
   try {
     localStorage.setItem(KEY, JSON.stringify([...own]));
   } catch {
-    // localStorage blockiert: dann gilt es nur für diesen Tab
+    // localStorage blocked: then it only applies to this tab
   }
 }
 
 export function rememberOwn(id: number, createdAt: number): void {
-  own = read(); // ggf. Änderungen aus anderen Tabs übernehmen und Altes aufräumen
+  own = read(); // pick up changes from other tabs and clean out old entries
   own.set(id, createdAt);
   write();
 }
@@ -44,7 +44,7 @@ export function isOwn(id: number): boolean {
   return own.has(id);
 }
 
-// Andere Tabs desselben Browsers mitbekommen
+// Keep track of other tabs in the same browser
 window.addEventListener('storage', (event) => {
   if (event.key === KEY) own = read();
 });

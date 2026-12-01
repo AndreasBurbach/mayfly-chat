@@ -1,5 +1,5 @@
 {
-  // Server: wird von Node direkt ausgeführt (Type Stripping), tsc prüft nur Typen.
+  // Server: run directly by Node (type stripping), tsc only checks types.
   "compilerOptions": {
     "target": "ES2023",
     "module": "nodenext",

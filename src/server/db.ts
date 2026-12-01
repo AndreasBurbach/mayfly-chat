@@ -3,19 +3,19 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-/** Nachrichten sind 24 Stunden sichtbar, danach werden sie auf deleted gesetzt. */
+/** Messages are visible for 24 hours, after that they are marked as deleted. */
 export const RETENTION_MS = 24 * 60 * 60 * 1000;
-/** Nach 48 Stunden werden Nachrichten (und ihre Meldungen) endgültig aus der Datenbank gelöscht. */
+/** After 48 hours, messages (and their reports) are permanently deleted from the database. */
 export const PURGE_MS = 48 * 60 * 60 * 1000;
-/** Pro IP (bzw. IPv6-/64-Netz) eine Nachricht pro Minute. */
+/** One message per minute per IP (or IPv6 /64 network). */
 export const MESSAGE_COOLDOWN_MS = 60 * 1000;
-/** Gegen Meldungs-Spam: maximal so viele Meldungen pro IP und Stunde. */
+/** Against report spam: at most this many reports per IP per hour. */
 export const MAX_REPORTS_PER_HOUR = 10;
 
 /**
- * Zitierte Nachricht. Text und Name gibt es nur, solange das Original selbst
- * sichtbar ist. Ist es gemeldet/ausgeblendet oder älter als 24h, steht nur
- * available: false drin, damit man Ausgeblendetes nicht über Zitate weiter zeigt.
+ * Quoted message. Text and name are only included while the original itself is
+ * visible. If it is reported/hidden or older than 24h, it only contains
+ * available: false, so hidden content cannot keep being shown via quotes.
  */
 export type QuotedMessage = { id: number; available: true; name: string; text: string } | { id: number; available: false };
 
@@ -35,7 +35,7 @@ export interface ReportedMessage extends PublicMessage {
 
 export type ReportResult = 'ok' | 'not-found' | 'rate-limited';
 
-/** Nachricht in der Admin-Übersicht (letzte 24h, sichtbar und ausgeblendet). */
+/** Message in the admin overview (last 24h, visible and hidden). */
 export interface AdminMessage extends PublicMessage {
   hidden: boolean;
   reports: number;
@@ -45,9 +45,9 @@ export class ChatDb {
   private readonly db: DatabaseSync;
 
   /**
-   * Ändert sich bei jeder Änderung, die die sichtbare Liste betrifft. Clients schicken
-   * die zuletzt gesehene Nummer mit und bekommen nur bei Änderungen die ganze Liste.
-   * Startwert = Startzeit, damit nach einem Neustart alle neu laden.
+   * Changes with every modification that affects the visible list. Clients send
+   * the last number they saw and only get the full list when something has changed.
+   * Initial value = start time, so everyone reloads after a restart.
    */
   revision = Date.now();
 
@@ -57,7 +57,7 @@ export class ChatDb {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA foreign_keys = ON;
-      PRAGMA secure_delete = ON; -- gelöschte Daten werden in der Datei überschrieben, nicht nur freigegeben
+      PRAGMA secure_delete = ON; -- deleted data is overwritten in the file, not just freed
 
       CREATE TABLE IF NOT EXISTS meta (
         key   TEXT PRIMARY KEY,
@@ -68,10 +68,10 @@ export class ChatDb {
         id         INTEGER PRIMARY KEY AUTOINCREMENT,
         name       TEXT    NOT NULL DEFAULT '',
         text       TEXT    NOT NULL,
-        ip_hash    TEXT,               -- wird nach 24h auf NULL gesetzt
-        created_at INTEGER NOT NULL,   -- Unix-Zeit in ms
-        hidden     INTEGER NOT NULL DEFAULT 0,  -- 1 = gemeldet / ausgeblendet
-        deleted    INTEGER NOT NULL DEFAULT 0   -- 1 = älter als 24h
+        ip_hash    TEXT,               -- set to NULL after 24h
+        created_at INTEGER NOT NULL,   -- Unix time in ms
+        hidden     INTEGER NOT NULL DEFAULT 0,  -- 1 = reported / hidden
+        deleted    INTEGER NOT NULL DEFAULT 0   -- 1 = older than 24h
       );
       CREATE INDEX IF NOT EXISTS idx_messages_ip      ON messages (ip_hash, created_at);
       CREATE INDEX IF NOT EXISTS idx_messages_visible ON messages (deleted, hidden, created_at);
@@ -80,9 +80,9 @@ export class ChatDb {
         id         INTEGER PRIMARY KEY AUTOINCREMENT,
         message_id INTEGER NOT NULL REFERENCES messages (id),
         reason     TEXT    NOT NULL,
-        ip_hash    TEXT,               -- wird nach 24h auf NULL gesetzt
+        ip_hash    TEXT,               -- set to NULL after 24h
         created_at INTEGER NOT NULL,
-        resolved   INTEGER NOT NULL DEFAULT 0  -- 1 = vom Admin bearbeitet
+        resolved   INTEGER NOT NULL DEFAULT 0  -- 1 = handled by an admin
       );
       CREATE INDEX IF NOT EXISTS idx_reports_open ON reports (resolved, message_id);
       CREATE INDEX IF NOT EXISTS idx_reports_ip   ON reports (ip_hash, created_at);
@@ -90,23 +90,23 @@ export class ChatDb {
     this.migrate();
   }
 
-  /** Spalten nachrüsten, die es in älteren Datenbanken noch nicht gibt. */
+  /** Add columns that do not exist yet in older databases. */
   private migrate(): void {
     const columns = this.db.prepare(`PRAGMA table_info(messages)`).all() as { name: string }[];
     if (!columns.some((c) => c.name === 'reply_to')) {
-      // Auf welche Nachricht sich diese bezieht (Zitat), sonst NULL
+      // Which message this one refers to (quote), otherwise NULL
       this.db.exec(`ALTER TABLE messages ADD COLUMN reply_to INTEGER REFERENCES messages (id)`);
     }
   }
 
-  /** Ist die Nachricht gerade für alle sichtbar (nicht gemeldet, nicht älter als 24h)? */
+  /** Is the message currently visible to everyone (not reported, not older than 24h)? */
   isVisible(messageId: number, now: number): boolean {
     return !!this.db
       .prepare(`SELECT 1 FROM messages WHERE id = ? AND deleted = 0 AND hidden = 0 AND created_at > ?`)
       .get(messageId, now - RETENTION_MS);
   }
 
-  /** Geheimer Schlüssel für das Hashen der IP-Adressen, wird beim ersten Start erzeugt. */
+  /** Secret key for hashing IP addresses, generated on first start. */
   getOrCreateSecret(): string {
     const row = this.db.prepare(`SELECT value FROM meta WHERE key = 'ip_secret'`).get() as
       | { value: string }
@@ -155,7 +155,7 @@ export class ChatDb {
     }));
   }
 
-  /** Gibt 0 zurück, wenn gepostet werden darf, sonst die Wartezeit in ms. */
+  /** Returns 0 if posting is allowed, otherwise the wait time in ms. */
   cooldownRemaining(ipHash: string, now: number): number {
     const row = this.db
       .prepare(`SELECT MAX(created_at) AS last FROM messages WHERE ip_hash = ?`)
@@ -172,7 +172,7 @@ export class ChatDb {
     return { id: Number(result.lastInsertRowid), name, text, createdAt: now };
   }
 
-  /** Speichert die Meldung und blendet die Nachricht sofort aus. */
+  /** Stores the report and hides the message immediately. */
   reportMessage(messageId: number, reason: string, ipHash: string, now: number): ReportResult {
     const message = this.db
       .prepare(`SELECT id FROM messages WHERE id = ? AND deleted = 0 AND created_at > ?`)
@@ -192,7 +192,7 @@ export class ChatDb {
     return 'ok';
   }
 
-  /** Admin-Übersicht: alle Nachrichten der letzten 24h, auch ausgeblendete, neueste zuerst. */
+  /** Admin overview: all messages from the last 24h, including hidden ones, newest first. */
   adminMessages(now: number, limit = 300): AdminMessage[] {
     const rows = this.db
       .prepare(
@@ -207,18 +207,18 @@ export class ChatDb {
     return rows.map((r) => ({ ...r, hidden: r.hidden === 1 }));
   }
 
-  /** Admin blendet eine Nachricht direkt aus (ohne Meldung) oder wieder ein. */
+  /** Admin hides a message directly (without a report) or unhides it. */
   setHidden(messageId: number, hidden: boolean): boolean {
     const result = this.db.prepare(`UPDATE messages SET hidden = ? WHERE id = ?`).run(hidden ? 1 : 0, messageId);
     if (!hidden) {
-      // Wieder eingeblendet = offene Meldungen sind erledigt
+      // Unhidden = open reports are resolved
       this.db.prepare(`UPDATE reports SET resolved = 1 WHERE message_id = ? AND resolved = 0`).run(messageId);
     }
     if (Number(result.changes) > 0) this.revision++;
     return Number(result.changes) > 0;
   }
 
-  /** Alle Nachrichten mit offenen (unbearbeiteten) Meldungen, für die Admin-Seite. */
+  /** All messages with open (unhandled) reports, for the admin page. */
   openReports(now: number): ReportedMessage[] {
     const messages = this.db
       .prepare(
@@ -240,13 +240,13 @@ export class ChatDb {
     return messages.map((m) => ({
       ...m,
       hidden: m.hidden === 1,
-      // auch noch nicht vom Aufräumjob erfasste, aber abgelaufene Nachrichten als gelöscht zeigen
+      // also show expired messages that the cleanup job has not processed yet as deleted
       deleted: m.deleted === 1 || m.createdAt <= now - RETENTION_MS,
       reports: reportsStmt.all(m.id) as unknown as ReportedMessage['reports'],
     }));
   }
 
-  /** Admin-Entscheidung: Meldungen schließen und Nachricht wieder einblenden oder ausgeblendet lassen. */
+  /** Admin decision: close the reports and either unhide the message or keep it hidden. */
   resolveReports(messageId: number, unhide: boolean): boolean {
     const result = this.db
       .prepare(`UPDATE reports SET resolved = 1 WHERE message_id = ? AND resolved = 0`)
@@ -259,8 +259,8 @@ export class ChatDb {
   }
 
   /**
-   * Läuft regelmäßig: Nachrichten älter als 24h werden auf deleted gesetzt und
-   * der IP-Hash wird entfernt (auch bei Meldungen).
+   * Runs periodically: messages older than 24h are marked as deleted and
+   * their IP hash is removed (for reports too).
    */
   expireOld(now: number): { messages: number; reports: number } {
     const cutoff = now - RETENTION_MS;
@@ -278,16 +278,16 @@ export class ChatDb {
   }
 
   /**
-   * Läuft regelmäßig: Nachrichten älter als 48h werden samt Meldungen endgültig gelöscht.
-   * Dank secure_delete werden die Inhalte in der Datei überschrieben; der Checkpoint
-   * schreibt das Write-Ahead-Log zurück und leert es.
+   * Runs periodically: messages older than 48h are permanently deleted along with their reports.
+   * Thanks to secure_delete the content is overwritten in the file; the checkpoint
+   * writes the write-ahead log back and empties it.
    */
   purgeOld(now: number): { messages: number; reports: number } {
     const cutoff = now - PURGE_MS;
     this.db.exec('BEGIN');
     try {
-      // Zitate auf zu löschende Nachrichten lösen (die zitierenden Nachrichten sind zu diesem
-      // Zeitpunkt längst ausgeblendet, weil man nur sichtbare Nachrichten zitieren kann)
+      // Detach quotes pointing to messages about to be deleted (the quoting messages are long
+      // hidden by then, because only visible messages can be quoted)
       this.db
         .prepare(`UPDATE messages SET reply_to = NULL WHERE reply_to IN (SELECT id FROM messages WHERE created_at <= ?)`)
         .run(cutoff);

@@ -1,5 +1,5 @@
 {
-  // Service Worker: eigene Typen (WebWorker statt DOM), wird nach public/sw.js kompiliert.
+  // Service worker: its own types (WebWorker instead of DOM), compiled to public/sw.js.
   "compilerOptions": {
     "target": "ES2022",
     "module": "ES2022",

@@ -2,8 +2,8 @@ import { createHmac } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 
 /**
- * Ermittelt die Client-IP. Hinter einem Reverse Proxy (nginx, Caddy, ...) muss
- * TRUST_PROXY=1 gesetzt sein, sonst sehen wir nur die IP des Proxys.
+ * Determines the client IP. Behind a reverse proxy (nginx, Caddy, ...),
+ * TRUST_PROXY=1 must be set, otherwise we only see the proxy's IP.
  */
 export function clientIp(req: IncomingMessage, trustProxy: boolean): string {
   let ip = req.socket.remoteAddress ?? '';
@@ -11,7 +11,7 @@ export function clientIp(req: IncomingMessage, trustProxy: boolean): string {
     const xff = req.headers['x-forwarded-for'];
     const value = Array.isArray(xff) ? xff.join(',') : xff;
     if (value) {
-      // Der letzte Eintrag wurde von unserem eigenen Proxy angehängt und ist nicht fälschbar.
+      // The last entry was appended by our own proxy and cannot be forged.
       const parts = value.split(',').map((p) => p.trim()).filter(Boolean);
       if (parts.length > 0) ip = parts[parts.length - 1]!;
     }
@@ -20,8 +20,8 @@ export function clientIp(req: IncomingMessage, trustProxy: boolean): string {
 }
 
 /**
- * IPv4 bleibt wie sie ist. IPv6 wird auf das /64-Präfix gekürzt, weil Anschlüsse
- * meist ein ganzes /64-Netz bekommen und sonst einfach die Adresse wechseln könnten.
+ * IPv4 stays as it is. IPv6 is truncated to the /64 prefix, because connections
+ * usually get a whole /64 network and could otherwise simply switch addresses.
  */
 export function normalizeIp(ip: string): string {
   if (ip.startsWith('::ffff:') && ip.includes('.')) return ip.slice(7);
@@ -40,7 +40,7 @@ export function normalizeIp(ip: string): string {
     .join(':') + '::/64';
 }
 
-/** Pseudonymisiert die IP mit einem geheimen Schlüssel (HMAC), damit sie nicht im Klartext gespeichert wird. */
+/** Pseudonymizes the IP with a secret key (HMAC) so it is never stored in plain text. */
 export function hashIp(ip: string, secret: string): string {
   return createHmac('sha256', secret).update(ip).digest('hex').slice(0, 32);
 }

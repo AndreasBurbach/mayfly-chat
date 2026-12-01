@@ -1,14 +1,14 @@
-// Optionale Browser-Benachrichtigungen bei neuen Nachrichten.
+// Optional browser notifications for new messages.
 //
-// - nur wenn der Nutzer es einschaltet (und der Browser es erlaubt)
-// - nur solange der Chat-Tab offen, aber im Hintergrund ist
-// - höchstens eine Benachrichtigung pro Minute; was dazwischen kommt, wird
-//   zusammengefasst ("5 neue Nachrichten")
-// - alle Benachrichtigungen haben denselben Tag, eine neue ersetzt also die alte
-// - alles passiert lokal im Browser, es gibt keinen Push-Dienst und der Server
-//   erfährt nichts davon
+// - only if the user turns them on (and the browser allows it)
+// - only while the chat tab is open but in the background
+// - at most one notification per minute; anything arriving in between is
+//   summarized ("5 new messages")
+// - all notifications share the same tag, so a new one replaces the old one
+// - everything happens locally in the browser; there is no push service and the
+//   server knows nothing about it
 //
-// I18N kommt aus prefs.ts, das vorher im <head> geladen wird.
+// I18N comes from prefs.ts, which is loaded earlier in the <head>.
 
 export interface ChatMessage {
   name: string;
@@ -27,7 +27,7 @@ const TAG = 'simplechat-new-messages';
 export function setupNotifications(button: HTMLButtonElement, showStatus: (text: string) => void): Notifier {
   const { t } = I18N;
 
-  // Ohne HTTPS (außer localhost) oder in sehr alten Browsern gibt es keine Benachrichtigungen.
+  // Without HTTPS (except localhost) or in very old browsers there are no notifications.
   if (!('Notification' in window) || !window.isSecureContext) {
     button.hidden = true;
     return { enabled: () => false, onNewMessages: () => {} };
@@ -52,7 +52,7 @@ export function setupNotifications(button: HTMLButtonElement, showStatus: (text:
       if (on) localStorage.setItem(STORAGE_KEY, '1');
       else localStorage.removeItem(STORAGE_KEY);
     } catch {
-      // ignorieren
+      // ignore
     }
   }
 
@@ -64,14 +64,14 @@ export function setupNotifications(button: HTMLButtonElement, showStatus: (text:
     button.setAttribute('aria-pressed', String(enabled));
   }
 
-  // Android-Chrome kann Benachrichtigungen nur über einen Service Worker anzeigen.
-  // Unser Service Worker (sw.js) macht nichts anderes, als bei Klick den Tab zu fokussieren.
+  // Chrome on Android can only show notifications through a service worker.
+  // Our service worker (sw.js) does nothing except focus the tab on click.
   async function registerWorker(): Promise<void> {
     if (!('serviceWorker' in navigator)) return;
     try {
       await navigator.serviceWorker.register('sw.js');
     } catch {
-      // dann eben ohne Service Worker
+      // then we just go without a service worker
     }
   }
 
@@ -89,7 +89,7 @@ export function setupNotifications(button: HTMLButtonElement, showStatus: (text:
         notification.close();
       };
     } catch {
-      // Anzeigen fehlgeschlagen (z.B. Berechtigung inzwischen entzogen), nicht schlimm
+      // Showing failed (e.g. permission revoked in the meantime); not a problem
     }
   }
 
@@ -99,7 +99,7 @@ export function setupNotifications(button: HTMLButtonElement, showStatus: (text:
       const shown = (await registration?.getNotifications({ tag: TAG })) ?? [];
       shown.forEach((n) => n.close());
     } catch {
-      // ignorieren
+      // ignore
     }
   }
 
@@ -130,14 +130,14 @@ export function setupNotifications(button: HTMLButtonElement, showStatus: (text:
     if (!enabled || !document.hidden || messages.length === 0) return;
     pending += messages.length;
     latest = messages[messages.length - 1]!;
-    if (timer !== undefined) return; // schon eingeplant, wird mitgezählt
+    if (timer !== undefined) return; // already scheduled; these are counted in
 
     const wait = lastShown + MIN_INTERVAL_MS - Date.now();
     if (wait <= 0) flush();
     else timer = window.setTimeout(flush, wait);
   }
 
-  // Wer zurück in den Tab kommt, hat alles gesehen: Zähler zurücksetzen, Benachrichtigung schließen.
+  // Whoever comes back to the tab has seen everything: reset the counter, close the notification.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     pending = 0;

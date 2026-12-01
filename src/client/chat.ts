@@ -1,6 +1,6 @@
-// Chat-Seite: holt Nachrichten, sendet, meldet und verbindet die Komponenten.
+// Chat page: fetches, sends and reports messages and wires up the components.
 //
-// I18N kommt aus prefs.ts, das vorher im <head> geladen wird.
+// I18N comes from prefs.ts, which is loaded earlier in the <head>.
 
 import { startBackground } from './background.js';
 import { ChatView, type Message } from './chat-view.js';
@@ -9,14 +9,14 @@ import { isOwn, rememberOwn } from './own.js';
 import { randomName } from './random-name.js';
 
 /**
- * Abfrage-Takt: normal alle 3 s. Passiert nichts, wird der Abstand schrittweise
- * länger (3 → 4,5 → 6,8 → 10 → 15 s). Neue Nachrichten, Tippen oder Zurückkehren
- * in den Tab setzen ihn sofort wieder auf 3 s. Spart in ruhigen Phasen die meisten Abrufe.
+ * Polling rate: normally every 3 s. If nothing happens, the interval grows step by step
+ * (3 → 4.5 → 6.8 → 10 → 15 s). New messages, typing or returning to the tab reset it
+ * to 3 s immediately. Saves most requests during quiet periods.
  */
 const POLL_MIN_MS = 3000;
 const POLL_MAX_MS = 15000;
 const POLL_BACKOFF = 1.5;
-/** Im Hintergrund wird nur abgefragt, wenn Benachrichtigungen an sind, und seltener. */
+/** In the background we only poll if notifications are on, and less often. */
 const BACKGROUND_POLL_MS = 15000;
 const COOLDOWN_MS = 60 * 1000;
 const MAX_TEXT = 500;
@@ -39,7 +39,7 @@ const reportCancel = document.getElementById('report-cancel') as HTMLButtonEleme
 
 let pollDelay = POLL_MIN_MS;
 let pollTimer: number | undefined;
-let lastSeenId: number | null = null; // null = erster Ladevorgang, da wird nicht benachrichtigt
+let lastSeenId: number | null = null; // null = first load, no notifications then
 let cooldownUntil = 0;
 let cooldownTimer: number | undefined;
 let reportingId: number | null = null;
@@ -56,7 +56,7 @@ const view = new ChatView(document.getElementById('chat')!, {
   onQuote: startQuote,
 });
 
-// ---------- Zitieren ----------
+// ---------- Quoting ----------
 function startQuote(message: Message): void {
   quoting = message;
   quoteName.textContent = t('quote.replyingTo', { name: message.name || t('anonymous') });
@@ -83,14 +83,14 @@ const notifier = setupNotifications(
 );
 
 // ---------- Nickname ----------
-// Wer noch keinen Namen hat, bekommt einen zufälligen Fantasienamen vorgeschlagen.
-// Gespeichert wird er erst, wenn man selbst etwas tut (Namen ändern oder eine Nachricht
-// senden). Vorher landet nichts im Browser-Speicher, deshalb braucht es keinen Cookie-Hinweis.
+// Anyone without a name yet gets a random made-up name suggested.
+// It is only saved once the user does something themselves (changes the name or sends a
+// message). Until then nothing goes into browser storage, so no cookie notice is needed.
 let storedName: string | null = null;
 try {
   storedName = localStorage.getItem(NAME_KEY);
 } catch {
-  // localStorage kann blockiert sein, dann eben ohne Merken
+  // localStorage may be blocked; then we just don't remember it
 }
 nameInput.value = storedName ?? randomName(I18N.lang);
 
@@ -98,17 +98,17 @@ function saveName(): void {
   try {
     localStorage.setItem(NAME_KEY, nameInput.value.trim());
   } catch {
-    // ignorieren
+    // ignore
   }
 }
 nameInput.addEventListener('change', saveName);
 
-// ---------- Live-Anzeige in der Kopfzeile ----------
+// ---------- Live indicator in the header ----------
 const live = document.getElementById('live') as HTMLSpanElement;
 const liveText = document.getElementById('live-text') as HTMLSpanElement;
-const SERVER_LIMIT = 200; // so viele Nachrichten liefert der Server höchstens
+const SERVER_LIMIT = 200; // the most messages the server returns
 
-/** Grün "live · 37 Nachrichten", solange der Server antwortet, sonst grau "offline". */
+/** Green "live · 37 messages" while the server responds, otherwise grey "offline". */
 function setLive(online: boolean, count = 0): void {
   live.classList.toggle('offline', !online);
   if (!online) {
@@ -119,13 +119,13 @@ function setLive(online: boolean, count = 0): void {
   liveText.textContent = t(count === 1 ? 'live.one' : 'live.many', { n });
 }
 
-// ---------- Nachrichten laden ----------
-// Der Server zählt bei jeder Änderung eine Nummer hoch (rev). Wir schicken die zuletzt
-// gesehene mit; ist nichts passiert, kommt nur eine winzige Antwort ohne Nachrichten.
+// ---------- Loading messages ----------
+// The server increments a number (rev) on every change. We send the last one we saw;
+// if nothing has happened, we only get a tiny response without messages.
 let revision: number | null = null;
 let lastCount = 0;
 
-/** Nächsten Abruf planen. Unsichtbarer Tab ohne Benachrichtigungen: Pause bis zur Rückkehr. */
+/** Schedule the next poll. Hidden tab without notifications: pause until the user returns. */
 function schedulePoll(): void {
   window.clearTimeout(pollTimer);
   pollTimer = undefined;
@@ -134,7 +134,7 @@ function schedulePoll(): void {
   pollTimer = window.setTimeout(() => void load(), delay);
 }
 
-/** Aktivität (Tippen, Zurückkehren, eigene Nachricht): sofort wieder im schnellen Takt abfragen. */
+/** Activity (typing, returning, own message): go back to fast polling right away. */
 function speedUp(): void {
   if (pollDelay === POLL_MIN_MS) return;
   pollDelay = POLL_MIN_MS;
@@ -165,7 +165,7 @@ async function load(): Promise<void> {
       slowDown();
       return;
     }
-    // Es hat sich etwas getan: wieder schnell abfragen (außer beim allerersten Laden)
+    // Something changed: poll quickly again (except on the very first load)
     if (firstLoad) slowDown();
     else pollDelay = POLL_MIN_MS;
     lastCount = data.messages.length;
@@ -180,7 +180,7 @@ async function load(): Promise<void> {
     syncCooldown(data.retryAfter ?? 0);
     view.render(data.messages);
   } catch {
-    // Netzwerkfehler: später erneut versuchen, mit wachsendem Abstand
+    // Network error: try again later, with a growing interval
     setLive(false);
     slowDown();
   } finally {
@@ -188,7 +188,7 @@ async function load(): Promise<void> {
   }
 }
 
-// ---------- Senden mit 1-Minuten-Sperre und Countdown im Button ----------
+// ---------- Sending with a 1-minute cooldown and a countdown in the button ----------
 function formatCountdown(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
@@ -202,7 +202,7 @@ function updateCooldown(): void {
     sendButton.textContent = t('wait', { time: formatCountdown(seconds) });
     sendButton.title = t('wait.label', { s: seconds });
     sendButton.setAttribute('aria-label', sendButton.title);
-    // Balken füllt sich von links, bis man wieder schreiben darf
+    // The bar fills from the left until the user may write again
     const progress = Math.min(100, Math.max(0, (1 - leftMs / COOLDOWN_MS) * 100));
     sendButton.style.setProperty('--progress', `${progress}%`);
   } else {
@@ -224,7 +224,7 @@ function startCooldown(seconds: number): void {
   updateCooldown();
 }
 
-/** Übernimmt die Restwartezeit vom Server (z.B. nach Neuladen oder aus einem anderen Tab). */
+/** Adopts the remaining wait time from the server (e.g. after a reload or from another tab). */
 function syncCooldown(serverSeconds: number): void {
   const serverUntil = Date.now() + serverSeconds * 1000;
   const localActive = cooldownUntil > Date.now();
@@ -237,13 +237,13 @@ function updateCounter(): void {
   const length = [...textInput.value].length;
   counter.textContent = `${length}/${MAX_TEXT}`;
   counter.classList.toggle('over', length > MAX_TEXT);
-  counter.classList.toggle('near', length >= MAX_TEXT - 100); // auf dem Handy nur dann sichtbar
+  counter.classList.toggle('near', length >= MAX_TEXT - 100); // only visible on mobile at that point
 }
 
-/** Eingabefeld wächst mit dem Text mit (Obergrenze per CSS max-height, danach scrollt es). */
+/** The input grows with the text (capped by CSS max-height, after that it scrolls). */
 function autosize(): void {
   textInput.style.height = 'auto';
-  textInput.style.height = `${textInput.scrollHeight + 2}px`; // + Rahmen oben/unten
+  textInput.style.height = `${textInput.scrollHeight + 2}px`; // + top/bottom border
 }
 
 textInput.addEventListener('input', () => {
@@ -251,17 +251,17 @@ textInput.addEventListener('input', () => {
   autosize();
 });
 
-// ---------- Emoji-Schnellauswahl ----------
+// ---------- Quick emoji picker ----------
 const QUICK_EMOJIS = ['😊', '😂', '👍', '❤️', '🎉'];
 
 function insertEmoji(emoji: string): void {
-  // Länge wie der Server in Zeichen (Codepoints) zählen, nicht über das Limit hinaus
+  // Count length in characters (code points) like the server does; don't exceed the limit
   if ([...textInput.value].length + [...emoji].length > MAX_TEXT) return;
   const start = textInput.selectionStart ?? textInput.value.length;
   const end = textInput.selectionEnd ?? start;
-  textInput.setRangeText(emoji, start, end, 'end'); // an der Cursor-Position bzw. statt Markierung
+  textInput.setRangeText(emoji, start, end, 'end'); // at the cursor position, or replacing the selection
   textInput.focus();
-  textInput.dispatchEvent(new Event('input')); // Zähler + Feldhöhe aktualisieren
+  textInput.dispatchEvent(new Event('input')); // update counter + field height
 }
 
 const emojiBar = document.getElementById('emojis') as HTMLDivElement;
@@ -273,19 +273,19 @@ emojiBar.replaceChildren(
     button.textContent = emoji;
     button.title = t('emoji.insert', { emoji });
     button.setAttribute('aria-label', button.title);
-    // Fokus (und damit Cursor-Position / Handy-Tastatur) im Textfeld lassen
+    // Keep focus (and thus cursor position / mobile keyboard) in the text field
     button.addEventListener('pointerdown', (event) => event.preventDefault());
     button.addEventListener('click', () => insertEmoji(emoji));
     return button;
   }),
 );
 
-// ---------- Tastatur & Platzhalter je nach Gerät ----------
-// Mit echter Tastatur (Maus/Trackpad): Enter sendet, Shift+Enter = neue Zeile.
-// Auf Touch-Geräten (Handy, Tablet) gibt es kein Shift: Enter = neue Zeile, gesendet wird per Button.
+// ---------- Keyboard & placeholder depending on the device ----------
+// With a real keyboard (mouse/trackpad): Enter sends, Shift+Enter = new line.
+// Touch devices (phone, tablet) have no Shift: Enter = new line, sending is done via the button.
 const hardwareKeyboard = matchMedia('(hover: hover) and (pointer: fine)');
-// Der lange Platzhalter mit Tastatur-Hinweis passt nur in breite Desktop-Fenster.
-// (In flachen Fenstern teilt sich das Textfeld die Zeile mit Name und Emojis, da wäre er zu lang.)
+// The long placeholder with the keyboard hint only fits in wide desktop windows.
+// (In short windows the text field shares its row with the name and emojis, so it would be too long.)
 const longPlaceholder = matchMedia('(hover: hover) and (pointer: fine) and (min-width: 560px) and (min-height: 521px)');
 
 function updateInputMode(): void {
@@ -314,7 +314,7 @@ form.addEventListener('submit', async (event) => {
     if (res.ok) {
       const data = (await res.json()) as { message: Message; retryAfter?: number };
       rememberOwn(data.message.id, data.message.createdAt);
-      saveName(); // ab jetzt den (ggf. zufälligen) Namen behalten
+      saveName(); // from now on keep the (possibly random) name
       cancelQuote();
       textInput.value = '';
       updateCounter();
@@ -326,7 +326,7 @@ form.addEventListener('submit', async (event) => {
     }
     const retryAfter = Number(res.headers.get('Retry-After'));
     const error = (await res.json().catch(() => null)) as Parameters<typeof I18N.error>[0];
-    if (error?.code === 'reply_not_found') cancelQuote(); // Original inzwischen gemeldet/abgelaufen
+    if (error?.code === 'reply_not_found') cancelQuote(); // original has since been reported/expired
     status.textContent = I18N.error(error);
     if (res.status === 429 && retryAfter > 0) startCooldown(retryAfter);
     else sendButton.disabled = false;
@@ -336,7 +336,7 @@ form.addEventListener('submit', async (event) => {
   }
 });
 
-// Mit Hardware-Tastatur: Enter sendet, Shift+Enter macht eine neue Zeile, Escape bricht ein Zitat ab
+// With a hardware keyboard: Enter sends, Shift+Enter inserts a new line, Escape cancels a quote
 textInput.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && quoting) {
     event.preventDefault();
@@ -349,7 +349,7 @@ textInput.addEventListener('keydown', (event) => {
   }
 });
 
-// ---------- Melden ----------
+// ---------- Reporting ----------
 function openReportDialog(message: Message): void {
   reportingId = message.id;
   reportQuote.textContent = message.text;
@@ -389,14 +389,14 @@ sendButton.textContent = t('send');
 updateInputMode();
 updateCounter();
 void load();
-// Wer tippt, ist aktiv: neue Antworten sollen schnell erscheinen
+// Someone typing is active: new replies should appear quickly
 textInput.addEventListener('input', speedUp);
 textInput.addEventListener('focus', speedUp);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    schedulePoll(); // ggf. pausieren bzw. auf Hintergrund-Takt gehen
+    schedulePoll(); // pause or switch to the background rate as needed
     return;
   }
   pollDelay = POLL_MIN_MS;
-  void load(); // Zurück im Tab: sofort aktualisieren
+  void load(); // Back in the tab: refresh immediately
 });

@@ -8,17 +8,17 @@ import { ChatDb, MAX_REPORTS_PER_HOUR, PURGE_MS, RETENTION_MS } from '../src/ser
 
 const HOUR = 60 * 60 * 1000;
 
-test('1-Minuten-Sperre pro IP-Hash', () => {
+test('1-minute cooldown per IP hash', () => {
   const db = new ChatDb(':memory:');
   const t0 = Date.now();
   assert.equal(db.cooldownRemaining('a', t0), 0);
   db.insertMessage('A', 'hi', 'a', t0);
   assert.equal(db.cooldownRemaining('a', t0 + 30_000), 30_000);
   assert.equal(db.cooldownRemaining('a', t0 + 60_000), 0);
-  assert.equal(db.cooldownRemaining('b', t0 + 1), 0); // andere IP nicht betroffen
+  assert.equal(db.cooldownRemaining('b', t0 + 1), 0); // other IP not affected
 });
 
-test('nur Nachrichten der letzten 24h sind sichtbar', () => {
+test('only messages from the last 24h are visible', () => {
   const db = new ChatDb(':memory:');
   const t0 = Date.now();
   db.insertMessage('A', 'alt', 'a', t0 - RETENTION_MS - 1);
@@ -26,37 +26,37 @@ test('nur Nachrichten der letzten 24h sind sichtbar', () => {
   assert.deepEqual(db.visibleMessages(t0).map((m) => m.text), ['neu']);
 });
 
-test('nach 24h: deleted-Flag und IP-Hash weg, nach 48h: endgültig gelöscht', () => {
+test('after 24h: deleted flag set and IP hash gone, after 48h: permanently deleted', () => {
   const db = new ChatDb(':memory:');
   const t0 = Date.now();
   const m = db.insertMessage('A', 'Text', 'hashA', t0);
   db.reportMessage(m.id, 'Spam', 'hashB', t0 + 1);
 
-  // nach 24h (+1 ms, weil die Meldung 1 ms nach der Nachricht kam)
+  // after 24h (+1 ms, because the report came 1 ms after the message)
   const after24h = t0 + RETENTION_MS + 1;
   assert.deepEqual(db.expireOld(after24h), { messages: 1, reports: 1 });
-  assert.equal(db.cooldownRemaining('hashA', after24h), 0); // IP-Hash entfernt
-  assert.equal(db.openReports(after24h)[0]?.deleted, true); // für Admin noch da
-  assert.deepEqual(db.purgeOld(after24h), { messages: 0, reports: 0 }); // noch nicht endgültig gelöscht
+  assert.equal(db.cooldownRemaining('hashA', after24h), 0); // IP hash removed
+  assert.equal(db.openReports(after24h)[0]?.deleted, true); // still there for the admin
+  assert.deepEqual(db.purgeOld(after24h), { messages: 0, reports: 0 }); // not permanently deleted yet
 
-  // nach 48h
+  // after 48h
   assert.deepEqual(db.purgeOld(t0 + PURGE_MS), { messages: 1, reports: 1 });
   assert.deepEqual(db.openReports(t0 + PURGE_MS), []);
   assert.deepEqual(db.purgeOld(t0 + PURGE_MS), { messages: 0, reports: 0 });
 });
 
-test('endgültiges Löschen klappt auch bei Zitaten auf die gelöschte Nachricht', () => {
+test('permanent deletion also works when the deleted message is quoted', () => {
   const db = new ChatDb(':memory:');
   const t0 = Date.now();
   const original = db.insertMessage('A', 'Original', 'a', t0);
   const reply = db.insertMessage('B', 'Antwort', 'b', t0 + HOUR, original.id);
-  // Original ist 48h alt, Antwort noch nicht
+  // original is 48h old, the reply is not yet
   assert.deepEqual(db.purgeOld(t0 + PURGE_MS + 1), { messages: 1, reports: 0 });
   assert.deepEqual(db.purgeOld(t0 + HOUR + PURGE_MS + 1), { messages: 1, reports: 0 });
   assert.equal(db.isVisible(reply.id, t0), false);
 });
 
-test('Melden blendet sofort aus, Meldungen pro IP begrenzt', () => {
+test('reporting hides immediately, reports per IP are limited', () => {
   const db = new ChatDb(':memory:');
   const t0 = Date.now();
   const ids = Array.from({ length: MAX_REPORTS_PER_HOUR + 1 }, (_, i) => db.insertMessage('X', `m${i}`, `h${i}`, t0).id);
@@ -67,7 +67,7 @@ test('Melden blendet sofort aus, Meldungen pro IP begrenzt', () => {
   assert.equal(db.reportMessage(999_999, 'grund', 'other', t0), 'not-found');
 });
 
-test('Admin: wieder einblenden / direkt ausblenden', () => {
+test('admin: unhide / hide directly', () => {
   const db = new ChatDb(':memory:');
   const t0 = Date.now();
   const m = db.insertMessage('A', 'Text', 'a', t0);
@@ -84,7 +84,7 @@ test('Admin: wieder einblenden / direkt ausblenden', () => {
   assert.equal(db.setHidden(424242, true), false);
 });
 
-test('Zitate: Text nur, solange das Original sichtbar ist', () => {
+test('quotes: text only while the original is visible', () => {
   const db = new ChatDb(':memory:');
   const t0 = Date.now();
   const a = db.insertMessage('Alice', 'Original', 'a', t0);
@@ -95,7 +95,7 @@ test('Zitate: Text nur, solange das Original sichtbar ist', () => {
   assert.deepEqual(reply(), { id: a.id, available: false });
 });
 
-test('Revision ändert sich nur bei sichtbaren Änderungen', () => {
+test('revision changes only on visible changes', () => {
   const db = new ChatDb(':memory:');
   const t0 = Date.now();
   const r0 = db.revision;
@@ -104,7 +104,7 @@ test('Revision ändert sich nur bei sichtbaren Änderungen', () => {
   assert.notEqual(r1, r0);
   db.cooldownRemaining('a', t0);
   db.visibleMessages(t0);
-  assert.equal(db.revision, r1); // Lesen ändert nichts
+  assert.equal(db.revision, r1); // reading changes nothing
   db.reportMessage(m.id, 'grund', 'b', t0);
   assert.notEqual(db.revision, r1);
   const r2 = db.revision;
@@ -112,7 +112,7 @@ test('Revision ändert sich nur bei sichtbaren Änderungen', () => {
   assert.notEqual(db.revision, r2);
 });
 
-test('Migration: alte Datenbank ohne reply_to wird erweitert', () => {
+test('migration: old database without reply_to gets extended', () => {
   const file = join(tmpdir(), `eintagsfliege-test-${process.pid}-${Date.now()}.db`);
   const t0 = Date.now();
   const raw = new DatabaseSync(file);

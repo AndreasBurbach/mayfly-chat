@@ -1,23 +1,23 @@
-// Hintergrund-Animation hinter dem Chatverlauf:
+// Background animation behind the chat history:
 //
-// - ein paar blasse Eintagsfliegen steigen langsam auf, schaukeln leicht und verblassen
-// - ab und zu fliegt eine einzelne Fliege quer durch und zieht eine Punktspur hinter
-//   sich her, die langsam verblasst (wie die Nachrichten hier)
+// - a few faint mayflies slowly rise, sway gently and fade out
+// - every now and then a single fly crosses the screen, trailing dots behind
+//   it that slowly fade (like the messages here)
 //
-// Dezent gehalten: niedrige Deckkraft, max. 30 Bilder/s, pausiert automatisch in
-// Hintergrund-Tabs (requestAnimationFrame), und bei "Bewegung reduzieren" im System
-// gibt es nur ein ruhiges Standbild. Farben kommen aus dem CSS (--fly-rgb, --fly-strength),
-// damit hell/dunkel automatisch passt.
+// Kept subtle: low opacity, max. 30 frames/s, pauses automatically in
+// background tabs (requestAnimationFrame), and with the system's "reduce motion"
+// setting there is only a calm still image. Colors come from the CSS (--fly-rgb, --fly-strength),
+// so light/dark mode matches automatically.
 
-// Gleiche Zeichnung wie das Logo (24er-Raster): Körper, Schwanzfäden, Flügel; Kopf separat
+// Same drawing as the logo (24-unit grid): body, tail filaments, wing; head drawn separately
 const FLY = new Path2D(
   'M6.4 15c3.6.6 7.6 0 10.6-2.5M17 12.5c2-2.1 3.4-4.7 4.3-7.7M17 12.5c2.4-.9 4.4-2.1 5.8-3.7' +
     'M8.2 14.8c.4-4.8 2.4-8.4 5.2-10-.2 3.8-1.1 7.2-2.6 10.1',
 );
 const WING = new Path2D('M8.2 14.8c.4-4.8 2.4-8.4 5.2-10-.2 3.8-1.1 7.2-2.6 10.1');
-/** In welche Richtung der Kopf in der Zeichnung zeigt (vom Hinterleib zum Kopf). */
+/** Direction the head points in the drawing (from abdomen to head). */
 const HEAD = Math.atan2(15 - 12.5, 6.4 - 17);
-/** Mittelpunkt der Zeichnung, um den gedreht wird. */
+/** Center of the drawing, used as the rotation pivot. */
 const CENTER_X = 13.6;
 const CENTER_Y = 11;
 const UP = -Math.PI / 2;
@@ -29,13 +29,13 @@ interface Riser {
   speed: number;
   scale: number;
   phase: number;
-  /** gespiegelt = Kopf zeigt nach rechts oben statt links oben */
+  /** mirrored = head points up-right instead of up-left */
   mirror: boolean;
 }
 
 interface Flyer {
-  t: number; // Fortschritt 0..1
-  duration: number; // Sekunden
+  t: number; // progress 0..1
+  duration: number; // seconds
   y0: number;
   amp: number;
   dir: 1 | -1;
@@ -85,12 +85,12 @@ export function startBackground(canvas: HTMLCanvasElement): void {
     };
   }
 
-  /** Zeichnet eine Fliege so, dass ihr Kopf in Richtung headAngle zeigt. */
+  /** Draws a fly so that its head points in the direction of headAngle. */
   function drawFly(x: number, y: number, scale: number, alpha: number, headAngle: number, mirror: boolean): void {
     if (alpha <= 0.005) return;
     ctx.save();
     ctx.translate(x, y);
-    // gespiegelt zeigt der Kopf in der Zeichnung nach rechts (π − HEAD)
+    // when mirrored, the head in the drawing points right (π − HEAD)
     ctx.rotate(headAngle - (mirror ? Math.PI - HEAD : HEAD));
     ctx.scale(mirror ? -scale : scale, scale);
     ctx.translate(-CENTER_X, -CENTER_Y);
@@ -112,7 +112,7 @@ export function startBackground(canvas: HTMLCanvasElement): void {
     const span = w + 80;
     const x = f.dir > 0 ? -40 + f.t * span : w + 40 - f.t * span;
     const y = f.y0 + Math.sin(f.t * Math.PI * 2) * f.amp;
-    // Kopf folgt der Flugbahn (Ableitung), leicht nach oben geneigt
+    // Head follows the flight path (derivative), tilted slightly upward
     const vx = f.dir * span;
     const vy = Math.cos(f.t * Math.PI * 2) * Math.PI * 2 * f.amp;
     const head = Math.atan2(vy, vx) + (f.dir > 0 ? -0.2 : 0.2);
@@ -150,7 +150,7 @@ export function startBackground(canvas: HTMLCanvasElement): void {
       }
       if (flyer.t >= 1) {
         flyer = null;
-        nextFlyer = 12 + Math.random() * 18; // selten: alle 12–30 Sekunden
+        nextFlyer = 12 + Math.random() * 18; // rare: every 12–30 seconds
       }
     }
 
@@ -160,16 +160,16 @@ export function startBackground(canvas: HTMLCanvasElement): void {
   function draw(): void {
     ctx.clearRect(0, 0, w, h);
 
-    // Aufsteigende Fliegen: Kopf zeigt nach oben, leicht zur Seite geneigt
+    // Rising flies: head points up, tilted slightly to the side
     for (const r of risers) {
-      const life = r.y / h; // 1 = unten, 0 = oben
+      const life = r.y / h; // 1 = bottom, 0 = top
       const fade = clamp((1 - life) * 4) * clamp(life * 3.3);
       const sway = Math.sin(time * 0.8 + r.phase);
       const head = UP + (r.mirror ? 0.3 : -0.3) + sway * 0.12;
       drawFly(r.x + sway * 10, r.y, r.scale, fade * 0.16 * strength, head, r.mirror);
     }
 
-    // Flugspur
+    // Flight trail
     for (const d of dots) {
       ctx.globalAlpha = d.life * 0.28 * strength;
       ctx.fillStyle = `rgb(${color})`;
@@ -188,7 +188,7 @@ export function startBackground(canvas: HTMLCanvasElement): void {
   function loop(now: number): void {
     raf = requestAnimationFrame(loop);
     if (now - last < FRAME_MS) return;
-    const dt = Math.min(0.1, (now - last) / 1000); // nach Tab-Wechsel nicht springen
+    const dt = Math.min(0.1, (now - last) / 1000); // don't jump after switching tabs
     last = now;
     update(dt);
     draw();
@@ -197,7 +197,7 @@ export function startBackground(canvas: HTMLCanvasElement): void {
   function start(): void {
     cancelAnimationFrame(raf);
     if (reduceMotion.matches) {
-      // Standbild: ein paar ruhende Fliegen, keine Bewegung
+      // Still image: a few resting flies, no motion
       flyer = null;
       dots = [];
       draw();

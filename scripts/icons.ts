@@ -1,5 +1,5 @@
-// Erzeugt die PNG-Icons für die Web-App aus public/icons/icon.svg.
-// Aufruf: npm run icons   (nur nötig, wenn sich das Icon ändert)
+// Generates the PNG icons for the web app from public/icons/icon.svg.
+// Usage: npm run icons   (only needed when the icon changes)
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -10,20 +10,20 @@ const svg = readFileSync(resolve(dir, 'icon.svg'));
 
 const sizes: Record<string, number> = {
   'icon-192.png': 192, // Android / Chrome
-  'icon-512.png': 512, // Android / Chrome, Splashscreen
-  'apple-touch-icon.png': 180, // iPhone / iPad Home-Bildschirm
+  'icon-512.png': 512, // Android / Chrome, splash screen
+  'apple-touch-icon.png': 180, // iPhone / iPad home screen
 };
 
 for (const [file, size] of Object.entries(sizes)) {
   const png = new Resvg(svg, { fitTo: { mode: 'width', value: size } }).render().asPng();
   writeFileSync(resolve(dir, file), png);
-  console.log(`${file}: ${size}×${size}, ${png.length} Bytes`);
+  console.log(`${file}: ${size}×${size}, ${png.length} bytes`);
 }
 
-// Vorschaubild für geteilte Links (Open Graph), 1200×630, mit Systemschriften gerendert
+// Preview image for shared links (Open Graph), 1200×630, rendered with system fonts
 const og = readFileSync(resolve(dir, 'og-image.svg'));
 const ogPng = new Resvg(og, { fitTo: { mode: 'width', value: 1200 }, font: { loadSystemFonts: true } })
   .render()
   .asPng();
 writeFileSync(resolve(dir, '../og-image.png'), ogPng);
-console.log(`og-image.png: 1200×630, ${ogPng.length} Bytes`);
+console.log(`og-image.png: 1200×630, ${ogPng.length} bytes`);

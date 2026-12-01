@@ -1,6 +1,6 @@
-export {}; // als Modul behandeln (eigener Scope, wird mit type="module" geladen)
+export {}; // treat as a module (own scope, loaded with type="module")
 
-// I18N kommt aus prefs.ts, das vorher im <head> geladen wird.
+// I18N comes from prefs.ts, which is loaded earlier in the <head>.
 
 interface ReportedMessage {
   id: number;
@@ -33,7 +33,7 @@ const allList = document.getElementById('all') as HTMLUListElement;
 const allEmpty = document.getElementById('all-empty') as HTMLParagraphElement;
 const refresh = document.getElementById('refresh') as HTMLButtonElement;
 
-// Passwort nur im Arbeitsspeicher, nach Neuladen muss man es neu eingeben.
+// Password is kept in memory only; after a reload it must be entered again.
 let password = '';
 
 const dateTime = new Intl.DateTimeFormat(I18N.locale, { dateStyle: 'short', timeStyle: 'short' });
@@ -128,7 +128,7 @@ function renderAll(messages: AdminMessage[]): void {
 
 async function load(): Promise<boolean> {
   try {
-    // Nacheinander, damit ein falsches Passwort nur einmal als Fehlversuch zählt
+    // One after the other, so a wrong password only counts once as a failed attempt
     const reports = await api('api/admin/reports');
     if (!reports.ok) {
       loginStatus.textContent = await readError(reports);

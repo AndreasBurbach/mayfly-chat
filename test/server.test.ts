@@ -1,4 +1,4 @@
-// Startet den echten Server mit einer Wegwerf-Datenbank und testet ihn über HTTP.
+// Starts the real server with a throwaway database and tests it over HTTP.
 
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,30 +19,30 @@ before(async () => {
     ['--disable-warning=ExperimentalWarning', resolve(import.meta.dirname, '../src/server/main.ts')],
     { env: { ...process.env, PORT: String(PORT), DB_PATH: join(dir, 'chat.db'), ADMIN_PASSWORD: ADMIN }, stdio: 'pipe' },
   );
-  // warten, bis der Server lauscht
+  // wait until the server is listening
   await new Promise<void>((ok, fail) => {
-    const timer = setTimeout(() => fail(new Error('Server startet nicht')), 10_000);
+    const timer = setTimeout(() => fail(new Error('Server did not start')), 10_000);
     server.stdout!.on('data', (chunk: Buffer) => {
-      if (chunk.toString().includes('läuft auf')) {
+      if (chunk.toString().includes('running on')) {
         clearTimeout(timer);
         ok();
       }
     });
-    server.on('exit', (code) => fail(new Error(`Server beendet (${code})`)));
+    server.on('exit', (code) => fail(new Error(`Server exited (${code})`)));
   });
 });
 
 after(async () => {
   const exited = new Promise((ok) => server.once('exit', ok));
   server.kill();
-  await exited; // erst wenn der Server die Datenbankdatei losgelassen hat (wichtig unter Windows)
+  await exited; // only once the server has released the database file (important on Windows)
   rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
   fetch(BASE + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
 
-test('Senden, Sperre und Abruf nur bei Änderungen', async () => {
+test('sending, cooldown and fetching only on changes', async () => {
   const first = await (await fetch(`${BASE}/api/messages`)).json();
   assert.deepEqual(first.messages, []);
 
@@ -62,13 +62,13 @@ test('Senden, Sperre und Abruf nur bei Änderungen', async () => {
   assert.equal(unchanged.messages, undefined);
 });
 
-test('reservierte Namen werden abgelehnt', async () => {
+test('reserved names are rejected', async () => {
   const res = await post('/api/messages', { name: 'Adm1n', text: 'Ich bin offiziell' });
   assert.equal(res.status, 400);
   assert.equal((await res.json()).code, 'name_reserved');
 });
 
-test('Sicherheits-Header und statische Dateien', async () => {
+test('security headers and static files', async () => {
   const res = await fetch(`${BASE}/`);
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
@@ -76,7 +76,7 @@ test('Sicherheits-Header und statische Dateien', async () => {
   assert.equal((await fetch(`${BASE}/..%2f..%2fpackage.json`)).status, 404);
 });
 
-test('Suchmaschinen: API wird nicht indexiert, Sitemap wird ausgeliefert', async () => {
+test('search engines: API is not indexed, sitemap is served', async () => {
   const api = await fetch(`${BASE}/api/messages`);
   assert.match(api.headers.get('x-robots-tag') ?? '', /noindex/);
   await api.arrayBuffer();
@@ -84,13 +84,13 @@ test('Suchmaschinen: API wird nicht indexiert, Sitemap wird ausgeliefert', async
   assert.equal(sitemap.status, 200);
   assert.match(sitemap.headers.get('content-type') ?? '', /xml/);
   assert.match(await sitemap.text(), /hreflang="de"/);
-  // Ohne JavaScript ist die Startseite englisch und enthält echten Text
+  // Without JavaScript the home page is in English and contains real text
   const html = await (await fetch(`${BASE}/`)).text();
   assert.match(html, /<html lang="en">/);
   assert.match(html, /The chat that forgets everything after 24 hours\./);
 });
 
-test('statische Dateien: ETag, unverändert -> 304 ohne Inhalt', async () => {
+test('static files: ETag, unchanged -> 304 without body', async () => {
   const first = await fetch(`${BASE}/style.css`);
   const etag = first.headers.get('etag');
   assert.ok(etag);
@@ -100,7 +100,7 @@ test('statische Dateien: ETag, unverändert -> 304 ohne Inhalt', async () => {
   assert.equal((await again.arrayBuffer()).byteLength, 0);
 });
 
-test('Admin: richtiges Passwort klappt, nach 5 Fehlversuchen gesperrt', async () => {
+test('admin: correct password works, locked after 5 failed attempts', async () => {
   const ok = await fetch(`${BASE}/api/admin/messages`, { headers: { Authorization: `Bearer ${ADMIN}` } });
   assert.equal(ok.status, 200);
 
@@ -109,6 +109,6 @@ test('Admin: richtiges Passwort klappt, nach 5 Fehlversuchen gesperrt', async ()
     assert.equal(wrong.status, 401);
   }
   const locked = await fetch(`${BASE}/api/admin/messages`, { headers: { Authorization: `Bearer ${ADMIN}` } });
-  assert.equal(locked.status, 429); // auch das richtige Passwort wird während der Sperre abgewiesen
+  assert.equal(locked.status, 429); // even the correct password is rejected during the lockout
   assert.equal((await locked.json()).code, 'admin_locked');
 });

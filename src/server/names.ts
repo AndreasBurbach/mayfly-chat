@@ -1,15 +1,15 @@
 /**
- * Reservierte Namen: Niemand soll sich als "Admin", "Fachschaft" o.ä. ausgeben
- * können, auch nicht mit Tricks wie "Adm1n", "A.d.m.i.n", "Addmiin",
- * "Fachshaft" oder kyrillischen Doppelgänger-Buchstaben.
+ * Reserved names: nobody should be able to pose as "Admin", "Fachschaft" or the like,
+ * not even with tricks such as "Adm1n", "A.d.m.i.n", "Addmiin",
+ * "Fachshaft" or Cyrillic lookalike letters.
  *
- * Vorgehen:
- * 1. Namen normalisieren (Kleinbuchstaben, Akzente weg, Doppelgänger- und
- *    Leetspeak-Zeichen ersetzen, alles außer a–z entfernen, doppelte Buchstaben zusammenfassen)
- * 2. Gesperrt, wenn ein reserviertes Wort darin vorkommt
- * 3. ... oder der ganze Name ihm sehr ähnlich ist (Damerau-Levenshtein-Distanz,
- *    also wie viele Buchstaben man ändern/einfügen/löschen/vertauschen muss)
- * 4. Bei langen Wörtern (ab 8 Buchstaben) auch ähnliche Teilstücke ("derFachshaft")
+ * Approach:
+ * 1. Normalize the name (lowercase, strip accents, replace lookalike and
+ *    leetspeak characters, remove everything except a–z, collapse doubled letters)
+ * 2. Blocked if it contains a reserved word
+ * 3. ... or if the whole name is very similar to one (Damerau-Levenshtein distance,
+ *    i.e. how many letters have to be changed/inserted/deleted/swapped)
+ * 4. For long words (8+ letters), similar substrings as well ("derFachshaft")
  */
 
 export const DEFAULT_RESERVED_NAMES = [
@@ -26,14 +26,14 @@ export const DEFAULT_RESERVED_NAMES = [
   'official',
 ];
 
-// Zeichen, die wie lateinische Buchstaben aussehen (Kyrillisch, Griechisch, ...)
+// Characters that look like Latin letters (Cyrillic, Greek, ...)
 const LOOKALIKES: Record<string, string> = {
   а: 'a', в: 'b', е: 'e', ё: 'e', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x',
   і: 'i', ї: 'i', ј: 'j', ѕ: 's', ԁ: 'd', ԛ: 'q', ԝ: 'w', ɑ: 'a', ɡ: 'g', ı: 'i', ł: 'l', ø: 'o', ß: 'ss',
   α: 'a', β: 'b', ε: 'e', η: 'n', ι: 'i', κ: 'k', μ: 'u', ν: 'v', ο: 'o', ρ: 'p', τ: 't', υ: 'u', χ: 'x',
 };
 
-// Leetspeak & Sonderzeichen, die Buchstaben ersetzen sollen
+// Leetspeak & special characters used in place of letters
 const LEET: Record<string, string> = {
   '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '6': 'g', '7': 't', '8': 'b', '9': 'g',
   '@': 'a', '$': 's', '!': 'i', '|': 'i', '€': 'e',
@@ -44,12 +44,12 @@ export function normalizeName(name: string): string {
     .map((ch) => LOOKALIKES[ch] ?? LEET[ch] ?? ch)
     .join('');
   return mapped
-    .replace(/\p{M}/gu, '') // Akzente (nach NFKD eigene Zeichen)
-    .replace(/[^a-z]/g, '') // Leerzeichen, Punkte, Unterstriche, Emojis, ...
+    .replace(/\p{M}/gu, '') // accents (separate characters after NFKD)
+    .replace(/[^a-z]/g, '') // spaces, dots, underscores, emojis, ...
     .replace(/(.)\1+/g, '$1'); // "Addmiin" -> "admin"
 }
 
-/** Optimal-String-Alignment-Distanz (Levenshtein + Vertauschen benachbarter Buchstaben). */
+/** Optimal string alignment distance (Levenshtein + transposition of adjacent letters). */
 export function editDistance(a: string, b: string): number {
   const rows = a.length + 1;
   const cols = b.length + 1;
@@ -72,8 +72,8 @@ export function editDistance(a: string, b: string): number {
 function isSimilar(candidate: string, word: string): boolean {
   const distance = editDistance(candidate, word);
   if (word.length <= 5) {
-    // Kurze Wörter: nur 1 Fehler und nicht kürzer als das Wort,
-    // sonst träfe es echte Namen (z.B. "Amin" ist 1 Schritt von "admin" entfernt).
+    // Short words: only 1 error and not shorter than the word,
+    // otherwise real names would match (e.g. "Amin" is 1 step away from "admin").
     return distance <= 1 && candidate.length >= word.length;
   }
   if (word.length <= 7) return distance <= 1;
@@ -90,7 +90,7 @@ export function isReservedName(name: string, reserved: readonly string[] = DEFAU
     if (candidate.includes(word)) return true;
     if (isSimilar(candidate, word)) return true;
 
-    // Lange Wörter auch als ähnliches Teilstück erkennen ("derfachshaft")
+    // Also detect long words as a similar substring ("derfachshaft")
     if (word.length >= 8) {
       for (let len = word.length - 1; len <= word.length + 1; len++) {
         for (let start = 0; start + len <= candidate.length; start++) {

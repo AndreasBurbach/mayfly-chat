@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { editDistance, isReservedName, normalizeName } from '../src/server/names.ts';
 
-test('Normalisierung: Leetspeak, Sonderzeichen, Doppelbuchstaben, Akzente', () => {
+test('normalization: leetspeak, special characters, doubled letters, accents', () => {
   assert.equal(normalizeName('Adm1n'), 'admin');
   assert.equal(normalizeName('A.d.m.i.n'), 'admin');
   assert.equal(normalizeName('Addmiiin'), 'admin');
@@ -10,21 +10,21 @@ test('Normalisierung: Leetspeak, Sonderzeichen, Doppelbuchstaben, Akzente', () =
   assert.equal(normalizeName('🙂 Fach_schaft 🙂'), 'fachschaft');
 });
 
-test('Normalisierung: kyrillische / griechische Doppelgänger', () => {
-  // "аdmin" mit kyrillischem а, "Αdmin" mit griechischem Alpha
+test('normalization: Cyrillic / Greek lookalikes', () => {
+  // "аdmin" with Cyrillic а, "Αdmin" with Greek Alpha
   assert.equal(normalizeName(String.fromCodePoint(0x430) + 'dmin'), 'admin');
   assert.equal(normalizeName(String.fromCodePoint(0x391) + 'dmin'), 'admin');
 });
 
-test('Wortabstand (mit Vertauschungen)', () => {
+test('edit distance (with transpositions)', () => {
   assert.equal(editDistance('admin', 'admin'), 0);
-  assert.equal(editDistance('amdin', 'admin'), 1); // Vertauschung benachbarter Buchstaben
-  assert.equal(editDistance('adnim', 'admin'), 2); // n und m nicht benachbart: 2 Ersetzungen
+  assert.equal(editDistance('amdin', 'admin'), 1); // transposition of adjacent letters
+  assert.equal(editDistance('adnim', 'admin'), 2); // n and m not adjacent: 2 substitutions
   assert.equal(editDistance('admn', 'admin'), 1);
   assert.equal(editDistance('fachshaft', 'fachschaft'), 1);
 });
 
-test('gesperrt: reservierte Namen und Varianten', () => {
+test('blocked: reserved names and variants', () => {
   for (const name of [
     'Admin',
     'ADMIN',
@@ -51,17 +51,17 @@ test('gesperrt: reservierte Namen und Varianten', () => {
     'Support-Team',
     String.fromCodePoint(0x430) + 'dmin',
   ]) {
-    assert.equal(isReservedName(name), true, `${name} sollte gesperrt sein`);
+    assert.equal(isReservedName(name), true, `${name} should be blocked`);
   }
 });
 
-test('erlaubt: normale Namen, auch ähnlich klingende', () => {
+test('allowed: normal names, including similar-sounding ones', () => {
   for (const name of ['Alice', 'Bob', 'Amin', 'Adrian', 'Damian', 'Admiral', 'Edmund', 'Simon', 'Mo', 'Anonym', 'Tester', '']) {
-    assert.equal(isReservedName(name), false, `${name} sollte erlaubt sein`);
+    assert.equal(isReservedName(name), false, `${name} should be allowed`);
   }
 });
 
-test('eigene reservierte Namen', () => {
+test('custom reserved names', () => {
   assert.equal(isReservedName('Andreas Burbach', ['andreas burbach']), true);
   assert.equal(isReservedName('Andreas Burbch', ['andreas burbach']), true);
   assert.equal(isReservedName('Andreas', ['andreas burbach']), false);

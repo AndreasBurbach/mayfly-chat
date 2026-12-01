@@ -1,9 +1,9 @@
-// Sprache und Farbschema.
+// Language and color scheme.
 //
-// Klassisches Skript (kein Modul, keine imports/exports): Es wird blockierend im
-// <head> geladen, damit Sprache und Farbschema feststehen, bevor die Seite
-// gezeichnet wird. Dadurch flackert nichts. chat.ts und admin.ts nutzen das
-// globale Objekt I18N.
+// Classic script (not a module, no imports/exports): it is loaded blocking in the
+// <head> so that language and color scheme are settled before the page is
+// painted. That way nothing flickers. chat.ts and admin.ts use the global
+// I18N object.
 
 type Lang = 'de' | 'en';
 type ThemeChoice = 'system' | 'light' | 'dark';
@@ -112,7 +112,7 @@ const DICT: Record<Lang, Record<string, string>> = {
     'error.wrong_password': 'Falsches Passwort.',
   },
   en: {
-    // Englischer Name: "Mayfly" (= Eintagsfliege), im Seitentitel "Mayfly Chat" für bessere Auffindbarkeit
+    // English name: "Mayfly" (= Eintagsfliege); "Mayfly Chat" in the page title for better discoverability
     brand: 'Mayfly',
     'page.chat': 'Mayfly Chat – the anonymous chat that forgets everything after 24 hours',
     'page.privacy': 'Privacy – Mayfly Chat',
@@ -219,7 +219,7 @@ const I18N = (() => {
   const THEMES: ThemeChoice[] = ['system', 'light', 'dark'];
   const ICONS: Record<ThemeChoice, string> = { system: '◐', light: '☀', dark: '☾' };
 
-  // localStorage kann blockiert sein (privater Modus o.ä.), dann eben ohne Merken.
+  // localStorage may be blocked (private mode etc.); then we just don't remember anything.
   function read(key: string): string | null {
     try {
       return localStorage.getItem(key);
@@ -232,15 +232,15 @@ const I18N = (() => {
       if (value === null) localStorage.removeItem(key);
       else localStorage.setItem(key, value);
     } catch {
-      // ignorieren
+      // ignore
     }
   }
 
-  /** Sprache aus der Adresse (?lang=de / ?lang=en), z.B. für Suchmaschinen und geteilte Links. */
+  /** Language from the URL (?lang=de / ?lang=en), e.g. for search engines and shared links. */
   const urlLang = new URLSearchParams(location.search).get('lang');
   const forcedLang: Lang | null = urlLang === 'de' || urlLang === 'en' ? urlLang : null;
 
-  /** ?lang= in der Adresse, sonst gespeicherte Wahl, sonst erste passende Browsersprache, sonst Englisch. */
+  /** ?lang= in the URL, else the stored choice, else the first matching browser language, else English. */
   function detectLang(): Lang {
     if (forcedLang) return forcedLang;
     const stored = read(LANG_KEY);
@@ -258,7 +258,7 @@ const I18N = (() => {
     return stored === 'light' || stored === 'dark' ? stored : 'system';
   }
 
-  /** "system" setzt kein Attribut, dann entscheidet das CSS per prefers-color-scheme. */
+  /** "system" sets no attribute; the CSS then decides via prefers-color-scheme. */
   function applyTheme(choice: ThemeChoice): void {
     if (choice === 'system') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', choice);
@@ -269,8 +269,8 @@ const I18N = (() => {
   document.documentElement.lang = lang;
   applyTheme(theme);
 
-  // Kanonische Adresse dieser Seite: ohne sonstige Parameter, mit ?lang= nur wenn ausdrücklich gewählt.
-  // So zählt jede Sprachversion für Suchmaschinen als eigene Seite (siehe hreflang im <head>).
+  // Canonical URL of this page: no other parameters, with ?lang= only if explicitly chosen.
+  // That way each language version counts as its own page for search engines (see hreflang in the <head>).
   if (!document.querySelector('link[rel="canonical"]')) {
     const canonical = document.createElement('link');
     canonical.rel = 'canonical';
@@ -283,7 +283,7 @@ const I18N = (() => {
     return template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? ''));
   }
 
-  /** Übersetzt alle Elemente mit data-i18n (Text) bzw. data-i18n-placeholder/-aria-label. */
+  /** Translates all elements with data-i18n (text) or data-i18n-placeholder/-aria-label/-content. */
   function translateDom(): void {
     document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
       el.textContent = t(el.dataset.i18n!);
@@ -302,7 +302,7 @@ const I18N = (() => {
       button.lang = other;
       button.addEventListener('click', () => {
         write(LANG_KEY, other);
-        // ?lang= aus der Adresse entfernen, sonst würde es die neue Wahl überstimmen
+        // Remove ?lang= from the URL, otherwise it would override the new choice
         const url = new URL(location.href);
         url.searchParams.delete('lang');
         location.replace(url);
@@ -338,7 +338,7 @@ const I18N = (() => {
     lang,
     locale: lang === 'de' ? 'de-DE' : 'en-GB',
     t,
-    /** Übersetzt eine Fehlerantwort des Servers anhand ihres Codes. */
+    /** Translates a server error response based on its code. */
     error(data: { code?: string; error?: string; [key: string]: unknown } | null): string {
       if (!data?.code) return t('error.generic');
       return t(`error.${data.code}`, data as Params, data.error ?? t('error.generic'));
