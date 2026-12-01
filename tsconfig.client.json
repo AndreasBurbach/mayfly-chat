@@ -1,0 +1,17 @@
+{
+  // Frontend: wird nach public/js kompiliert und vom Browser geladen.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    // prefs.ts ist ein klassisches Skript (ohne import/export), chat.ts/admin.ts sind Module.
+    "moduleDetection": "auto",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "strict": true,
+    "rootDir": "src/client",
+    "outDir": "public/js",
+    "skipLibCheck": true
+  },
+  "include": ["src/client/**/*.ts"]
+}

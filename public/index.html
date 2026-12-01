@@ -1,0 +1,142 @@
+<!doctype html>
+<!-- Standardsprache ist Englisch (ohne JavaScript, Link-Vorschau, Adresse ohne ?lang=).
+     prefs.js stellt beim Laden auf die Browsersprache bzw. ?lang=de / ?lang=en um. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- interactive-widget: Bildschirmtastatur auf dem Handy verkleinert das Layout, statt es zu überdecken -->
+  <!-- viewport-fit=cover: auch die Bereiche neben Notch/Home-Leiste nutzen, Abstände setzt das CSS -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title data-i18n="page.chat">Mayfly Chat – the anonymous chat that forgets everything after 24 hours</title>
+  <meta name="description" data-i18n-content="meta.chat"
+        content="An open, anonymous chat room without sign-up: one message per minute, everything is gone after 24 hours. No accounts, no cookies, no tracking.">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#17181b" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <!-- Web-App: "Zum Home-Bildschirm hinzufügen" (auf dem iPhone nötig für Benachrichtigungen) -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Mayfly">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+  <!-- Vorschau beim Teilen (WhatsApp, Signal, Discord, Mastodon, ...) – diese Dienste führen kein JavaScript aus -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Mayfly Chat">
+  <meta property="og:title" content="Mayfly Chat – the chat that forgets everything after 24 hours">
+  <meta property="og:description" data-i18n-content="meta.chat"
+        content="An open, anonymous chat room without sign-up: one message per minute, everything is gone after 24 hours. No accounts, no cookies, no tracking.">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="de_DE">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <!-- seo:start (wird von scripts/seo.ts aus der Adresse in package.json erzeugt, nicht von Hand ändern) -->
+  <link rel="alternate" hreflang="en" href="https://nolux.dev/eintagsfliege-chat/?lang=en">
+  <link rel="alternate" hreflang="de" href="https://nolux.dev/eintagsfliege-chat/?lang=de">
+  <link rel="alternate" hreflang="x-default" href="https://nolux.dev/eintagsfliege-chat/">
+  <meta property="og:url" content="https://nolux.dev/eintagsfliege-chat/">
+  <meta property="og:image" content="https://nolux.dev/eintagsfliege-chat/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Mayfly Chat – the chat that forgets everything after 24 hours">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Mayfly Chat","alternateName":["Mayfly","Eintagsfliege"],"url":"https://nolux.dev/eintagsfliege-chat/","description":"An open, anonymous chat room without sign-up: one message per minute, everything is gone after 24 hours.","inLanguage":["en","de"],"applicationCategory":"CommunicationApplication","operatingSystem":"Any","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"image":"https://nolux.dev/eintagsfliege-chat/og-image.png"}</script>
+  <!-- seo:end -->
+
+  <link rel="stylesheet" href="style.css">
+  <script src="js/prefs.js"></script>
+  <script type="module" src="js/chat.js"></script>
+</head>
+<body class="app">
+  <header class="top">
+    <div class="title-row">
+      <div class="brand">
+        <h1>
+          <!-- Logo: stilisierte Eintagsfliege (lebt nur einen Tag, wie die Nachrichten hier) -->
+          <svg class="logo" viewBox="2.4 3.8 21.4 13.6" aria-hidden="true" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="4.8" cy="15" r="1.4" fill="currentColor"/>
+            <path d="M6.4 15c3.6.6 7.6 0 10.6-2.5"/>
+            <path d="M17 12.5c2-2.1 3.4-4.7 4.3-7.7"/>
+            <path d="M17 12.5c2.4-.9 4.4-2.1 5.8-3.7"/>
+            <path d="M8.2 14.8c.4-4.8 2.4-8.4 5.2-10-.2 3.8-1.1 7.2-2.6 10.1" fill="currentColor" fill-opacity=".18"/>
+          </svg>
+          <span data-i18n="brand">Mayfly</span>
+        </h1>
+        <p class="tagline">
+          <span class="hint" data-i18n="hint">The chat that forgets everything after 24 hours.</span>
+          <span id="live" class="live offline" role="status">
+            <span class="dot" aria-hidden="true"></span>
+            <span id="live-text"></span>
+          </span>
+        </p>
+      </div>
+      <div class="prefs">
+        <button type="button" class="chip" id="notify" aria-pressed="false"></button>
+        <button type="button" class="chip" data-action="toggle-lang"></button>
+        <button type="button" class="chip" data-action="toggle-theme"></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Chat-Komponente: nur der Verlauf darin scrollt, Eingabe bleibt unten stehen -->
+  <section id="chat" class="chat" aria-label="Chat" data-i18n-aria-label="chat.label">
+    <div class="chat-body">
+      <!-- Hintergrund-Animation (Eintagsfliegen), rein dekorativ -->
+      <canvas class="chat-bg-anim" aria-hidden="true"></canvas>
+      <div class="chat-scroll" tabindex="0" aria-label="Message history" data-i18n-aria-label="chat.history">
+        <noscript>
+          <p class="empty">Mayfly is an open, anonymous chat room: one message per minute, everything is gone after 24 hours. Please enable JavaScript to read and write.</p>
+        </noscript>
+        <p class="empty" data-i18n="empty" hidden>No messages in the last 24 hours. Write the first one! (One per minute.)</p>
+        <ol class="messages" aria-live="polite"></ol>
+      </div>
+      <button type="button" class="jump" data-i18n="jump" hidden>↓ New messages</button>
+    </div>
+
+    <!-- Anordnung per CSS-Grid, je nach Bildschirm (siehe .compose in style.css) -->
+    <form id="compose" class="compose">
+      <!-- Vorschau, wenn man eine Nachricht zitiert -->
+      <div id="quote-bar" class="quote-bar" hidden>
+        <div class="quote-preview">
+          <strong id="quote-name" dir="auto"></strong>
+          <span id="quote-text" dir="auto"></span>
+        </div>
+        <button type="button" id="quote-cancel" class="quote-cancel"
+                aria-label="Remove quote" data-i18n-aria-label="quote.cancel">✕</button>
+      </div>
+      <input id="name" name="name" maxlength="30" autocomplete="nickname" dir="auto"
+             placeholder="Name (optional)" aria-label="Name (optional)"
+             data-i18n-placeholder="name.placeholder" data-i18n-aria-label="name.placeholder">
+      <!-- Emoji-Schnellauswahl, Buttons erzeugt chat.ts -->
+      <div id="emojis" class="emojis" role="group" aria-label="Quick emojis" data-i18n-aria-label="emoji.label"></div>
+      <span id="counter" class="counter">0/500</span>
+      <!-- Platzhalter setzt chat.ts (kurz auf Touch-Geräten / schmalen Fenstern) -->
+      <textarea id="text" name="text" rows="1" maxlength="500" required dir="auto"
+                placeholder="Write a message…" aria-label="Message" data-i18n-aria-label="text.label"></textarea>
+      <button id="send" type="submit">Send</button>
+      <p id="status" class="status" role="status"></p>
+    </form>
+  </section>
+
+  <nav class="footer-links">
+    <a href="datenschutz" data-i18n="privacy">Privacy</a>
+    <a href="impressum" data-i18n="imprint">Legal notice</a>
+  </nav>
+
+  <dialog id="report-dialog">
+    <form id="report-form" method="dialog">
+      <h2 data-i18n="report.title">Report message</h2>
+      <blockquote id="report-quote" dir="auto"></blockquote>
+      <label for="reason" data-i18n="report.why">Why are you reporting this message?</label>
+      <textarea id="reason" rows="3" maxlength="300" required dir="auto"
+                placeholder="e.g. insults, spam, personal data…" data-i18n-placeholder="report.placeholder"></textarea>
+      <p class="small" data-i18n="report.note">The message will be hidden for everyone right away and reviewed by us.</p>
+      <p id="report-status" class="status error" role="alert"></p>
+      <div class="actions">
+        <button id="report-cancel" type="button" class="secondary" data-i18n="cancel">Cancel</button>
+        <button type="submit" class="danger" data-i18n="report">Report</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

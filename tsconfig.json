@@ -1,0 +1,16 @@
+{
+  // Server: wird von Node direkt ausgeführt (Type Stripping), tsc prüft nur Typen.
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/server/**/*.ts", "scripts/**/*.ts", "test/**/*.ts"]
+}

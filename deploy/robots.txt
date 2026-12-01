@@ -1,0 +1,9 @@
+# Mayfly Chat / Eintagsfliege – Regeln für Suchmaschinen.
+# Diese Datei gehört an die WURZEL der Domain (https://nolux.dev/robots.txt).
+# Gibt es dort schon eine robots.txt, die Zeilen unten in die bestehende übernehmen.
+
+User-agent: *
+Disallow: /eintagsfliege-chat/api/
+Disallow: /eintagsfliege-chat/admin
+
+Sitemap: https://nolux.dev/eintagsfliege-chat/sitemap.xml

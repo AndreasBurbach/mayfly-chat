@@ -1,0 +1,16 @@
+{
+  // Service Worker: eigene Typen (WebWorker statt DOM), wird nach public/sw.js kompiliert.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "moduleDetection": "auto",
+    "lib": ["ES2022", "WebWorker"],
+    "types": [],
+    "strict": true,
+    "rootDir": "src/sw",
+    "outDir": "public",
+    "skipLibCheck": true
+  },
+  "include": ["src/sw/**/*.ts"]
+}

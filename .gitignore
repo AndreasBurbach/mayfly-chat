@@ -155,3 +155,17 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# ---------- Mayfly Chat / Eintagsfliege ----------
+# SQLite-Datenbank (enthält Nachrichten und den geheimen Schlüssel für die IP-Hashes)
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Build-Ausgabe (npm run build)
+public/js/
+public/sw.js
+
+# Lokale Konfiguration von Claude Code (Vorschau-Server mit Test-Passwort)
+.claude/

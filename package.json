@@ -1,0 +1,32 @@
+{
+  "name": "simplechat",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AndreasBurbach/mayfly-chat.git"
+  },
+  "type": "module",
+  "description": "Ein einfacher anonymer Chatraum: 1 Nachricht pro Minute, Meldefunktion, Nachrichten verschwinden nach 24h.",
+  "config": {
+    "siteUrl": "https://nolux.dev/eintagsfliege-chat"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.client.json && tsc -p tsconfig.sw.json && node scripts/seo.ts",
+    "seo": "node scripts/seo.ts",
+    "start": "node --disable-warning=ExperimentalWarning src/server/main.ts",
+    "dev": "npm run build && npm start",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.sw.json --noEmit",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.ts\"",
+    "icons": "node scripts/icons.ts"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/node": "^24.19.4",
+    "typescript": "^7.0.2"
+  }
+}

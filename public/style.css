@@ -1,0 +1,571 @@
+/*
+ * Farbschema: Standard ist die System-/Browser-Einstellung (prefers-color-scheme).
+ * Wählt man selbst, setzt prefs.js data-theme="light" bzw. "dark" am <html>.
+ */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --chat-bg: #eceff3;
+  --bubble: #ffffff;
+  --bubble-own: #d6e4ff;
+  --text: #1c1e21;
+  --muted: #65676b;
+  --border: #dcdfe4;
+  --accent: #2f6fde;
+  --accent-text: #ffffff;
+  --danger: #c62828;
+  --brand-bg: #dff3ea;
+  --brand-fg: #0f6e56;
+  --live: #1d9e75;
+  /* Hintergrund-Animation: Farbe als "R G B" und Stärke (Faktor für die Deckkraft) */
+  --fly-rgb: 15 110 86;
+  --fly-strength: .75;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #17181b;
+    --surface: #222327;
+    --chat-bg: #121316;
+    --bubble: #26282c;
+    --bubble-own: #22396a;
+    --text: #e8e9ec;
+    --muted: #a0a3a8;
+    --border: #3a3c41;
+    --accent: #6b9bff;
+    --accent-text: #0d1020;
+    --danger: #ff6b6b;
+    --brand-bg: #12392f;
+    --brand-fg: #5dcaa5;
+    --live: #3ccf91;
+    --fly-rgb: 93 202 165;
+    --fly-strength: 1;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #17181b;
+  --surface: #222327;
+  --chat-bg: #121316;
+  --bubble: #26282c;
+  --bubble-own: #22396a;
+  --text: #e8e9ec;
+  --muted: #a0a3a8;
+  --border: #3a3c41;
+  --accent: #6b9bff;
+  --accent-text: #0d1020;
+  --danger: #ff6b6b;
+  --brand-bg: #12392f;
+  --brand-fg: #5dcaa5;
+  --live: #3ccf91;
+  --fly-rgb: 93 202 165;
+  --fly-strength: 1;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+/* Zweisprachige Seiten: nur die Sprache anzeigen, die prefs.js am <html> gesetzt hat. */
+html[lang="de"] body [lang="en"]:not([data-action]),
+html[lang="en"] body [lang="de"]:not([data-action]) { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+a { color: var(--accent); }
+
+h1 { font-size: 1.4rem; margin: 0; }
+h2 { font-size: 1.15rem; margin: 0 0 .5rem; }
+
+button, input, textarea { font: inherit; color: inherit; }
+
+input, textarea {
+  width: 100%;
+  padding: .5rem .65rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+textarea { resize: none; }
+
+button {
+  padding: .5rem 1rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:disabled { opacity: .55; cursor: not-allowed; }
+button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+button.danger { background: var(--danger); color: #fff; }
+
+.row { display: flex; gap: .5rem; align-items: flex-start; }
+.small, .counter, .hint { font-size: .85rem; color: var(--muted); }
+.status { margin: 0; flex: 1; font-size: .9rem; }
+.error { color: var(--danger); }
+.empty { text-align: center; color: var(--muted); padding: 2rem 0; margin: 0; }
+
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Sprache / Farbschema / Hinweise ---------- */
+.title-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.prefs { display: flex; gap: .4rem; flex-wrap: wrap; }
+button.chip {
+  padding: .2rem .65rem;
+  font-size: .85rem;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+button.chip:hover { border-color: var(--accent); }
+button.chip[aria-pressed="true"] { border-color: var(--accent); }
+
+/* ---------- Chat-Seite: füllt genau den Bildschirm, nur der Verlauf scrollt ---------- */
+body.app {
+  --chat-width: 880px;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;   /* Fallback */
+  height: 100dvh;  /* berücksichtigt mobile Browserleisten und Tastatur */
+  overflow: hidden;
+  /* iPhone & Co.: nichts unter Notch / abgerundete Ecken legen (v.a. im Querformat) */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+.top {
+  flex: none;
+  width: 100%;
+  max-width: calc(var(--chat-width) + 32px);
+  margin: 0 auto;
+  padding: max(.75rem, env(safe-area-inset-top)) 16px .5rem;
+}
+
+/* Logo + Name + Unterzeile mit Live-Anzeige */
+.brand { min-width: 0; }
+.brand h1 {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  letter-spacing: -.01em;
+  line-height: 1.2;
+}
+/* Logo ohne Hintergrund, steht wie ein Buchstabe vor dem Namen und skaliert mit der Schrift */
+.logo {
+  flex: none;
+  width: 1.57em; /* Seitenverhältnis der viewBox (21.4 × 13.6) */
+  height: 1em;
+  color: var(--brand-fg);
+}
+.tagline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .1rem .75rem;
+  margin: .1rem 0 0;
+  font-size: .85rem;
+  color: var(--muted);
+}
+.hint { margin: 0; }
+.live { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.live .dot {
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+  background: var(--live);
+  animation: live-pulse 2.4s ease-out infinite;
+}
+.live.offline .dot { background: var(--muted); animation: none; }
+@keyframes live-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--live) 55%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 .45rem transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live .dot { animation: none; }
+}
+
+.chat {
+  flex: 1;
+  min-height: 0; /* wichtig, sonst wächst die Box mit dem Inhalt statt zu scrollen */
+  width: calc(100% - 32px);
+  max-width: var(--chat-width);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.chat-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  background: var(--chat-bg);
+}
+
+/* Hintergrund-Animation liegt hinter dem Verlauf und fängt keine Klicks ab */
+.chat-bg-anim {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.chat-scroll {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain; /* Scrollen "rutscht" nicht auf die Seite durch */
+  padding: .75rem;
+}
+.chat-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.jump {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: .75rem;
+  transform: translateX(-50%);
+  padding: .3rem .9rem;
+  font-size: .85rem;
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / .25);
+}
+
+/* ---------- Sprechblasen: fremde links, eigene rechts ---------- */
+.messages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .4rem;
+}
+.message {
+  align-self: flex-start;
+  max-width: min(80%, 520px);
+  min-width: 7rem;
+  background: var(--bubble);
+  border: 1px solid var(--border);
+  border-radius: 14px 14px 14px 4px;
+  padding: .35rem .7rem .45rem;
+  overflow: hidden; /* nichts darf aus der Sprechblase herausragen */
+}
+.message.own {
+  align-self: flex-end;
+  background: var(--bubble-own);
+  border-color: transparent;
+  border-radius: 14px 14px 4px 14px;
+}
+.meta { display: flex; flex-wrap: wrap; gap: 0 .5rem; align-items: baseline; font-size: .8rem; color: var(--muted); }
+.meta strong { color: var(--text); overflow-wrap: anywhere; }
+.message .text { margin: .1rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; }
+
+/* Aktionen in der Sprechblase: Zitieren, Melden */
+.msg-actions { display: flex; gap: .6rem; margin-left: auto; padding-left: .5rem; }
+button.action {
+  padding: 0 .1rem;
+  background: none;
+  color: var(--muted);
+  font-size: .75rem;
+  text-decoration: underline;
+}
+button.reply:hover { color: var(--accent); }
+button.report:hover { color: var(--danger); }
+
+/* Zitat oben in der Sprechblase */
+.quote {
+  display: block;
+  width: 100%;
+  margin: .25rem 0 .2rem;
+  padding: .25rem .55rem;
+  text-align: start;
+  white-space: normal;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text);
+  border: 0;
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  font-size: .85rem;
+  line-height: 1.35;
+}
+button.quote { cursor: pointer; }
+button.quote:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
+.quote strong { display: block; color: var(--accent); font-size: .78rem; overflow-wrap: anywhere; }
+.quote span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.quote.unavailable { font-style: italic; color: var(--muted); border-left-color: var(--border); }
+
+/* Kurzes Aufleuchten, wenn man über ein Zitat zur Originalnachricht springt */
+.message.flash { animation: flash 1.6s ease-out; }
+@keyframes flash {
+  0%, 30% { box-shadow: 0 0 0 3px var(--accent); }
+  100% { box-shadow: 0 0 0 3px transparent; }
+}
+
+/* Vorschau über dem Eingabefeld, wenn man zitiert */
+.quote-bar {
+  grid-area: quote;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .3rem .3rem .3rem .6rem;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+}
+.quote-preview { flex: 1; min-width: 0; font-size: .85rem; line-height: 1.35; }
+.quote-preview strong { display: block; color: var(--accent); font-size: .78rem; }
+.quote-preview span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
+button.quote-cancel {
+  flex: none;
+  min-width: 2.2rem;
+  min-height: 2.2rem;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1rem;
+}
+button.quote-cancel:hover { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+
+/* Eingabe mit Zitat-Vorschau: zusätzliche Zeile ganz oben (Varianten für Handy/quer siehe Media Queries) */
+.compose.quoting {
+  grid-template-areas:
+    "quote quote quote"
+    "name emojis counter"
+    "text text send"
+    "status status status";
+}
+
+/* ---------- Eingabe ----------
+ * Standard:            [Name .......] [😊😂👍❤️🎉] ........ [0/500]
+ *                      [Nachricht ........................] [Senden]
+ *                      [Status-Zeile, nur wenn es etwas zu sagen gibt]
+ * Schmal (Handy):      [Name ....] [😊😂👍❤️🎉]  / Text + Senden / Status + Zähler
+ * Wenig Höhe (Handy quer): alles in einer Zeile, siehe Media Queries unten.
+ */
+.compose {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 260px) 1fr auto;
+  grid-template-areas:
+    "name emojis counter"
+    "text text send"
+    "status status status";
+  gap: .4rem .5rem;
+  align-items: end;
+  padding: .6rem .75rem .6rem;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+#name { grid-area: name; }
+#counter { grid-area: counter; align-self: center; justify-self: end; font-variant-numeric: tabular-nums; }
+
+/* Emoji-Schnellauswahl */
+.emojis { grid-area: emojis; display: flex; gap: .1rem; align-self: center; }
+button.emoji {
+  min-width: 2.2rem;
+  min-height: 2.2rem;
+  padding: 0;
+  background: transparent;
+  border-radius: 8px;
+  font-size: 1.3rem;
+  line-height: 1;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  transition: transform .1s ease;
+}
+button.emoji:hover { background: var(--chat-bg); }
+button.emoji:active { transform: scale(.88); }
+button.emoji:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#text {
+  grid-area: text;
+  min-height: 2.75rem;
+  max-height: 9.5rem; /* ca. 5 Zeilen, danach scrollt das Feld */
+  overflow-y: auto;
+  line-height: 1.4;
+}
+#status { grid-area: status; }
+#status:empty { display: none; }
+.counter.over { color: var(--danger); }
+
+/* Senden-Button mit Countdown: der Balken füllt sich, bis man wieder schreiben darf */
+#send {
+  grid-area: send;
+  position: relative;
+  z-index: 0;
+  overflow: hidden;
+  min-width: 6.5rem;
+  min-height: 2.75rem;
+  font-variant-numeric: tabular-nums;
+}
+#send::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--progress, 0%);
+  background: var(--accent);
+  opacity: .3;
+  z-index: -1;
+  transition: width .25s linear;
+}
+#send.cooldown:disabled {
+  opacity: 1;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.footer-links {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+  padding: .4rem 16px max(.6rem, env(safe-area-inset-bottom));
+  font-size: .85rem;
+}
+
+/* ---------- Anpassungen je nach Gerät ---------- */
+
+/* Touch-Geräte (Handy, Tablet): größere Tippflächen */
+@media (pointer: coarse) {
+  button.chip { min-height: 2.25rem; padding: .3rem .8rem; }
+  button.action { padding: .25rem .3rem; }
+  .msg-actions { gap: .2rem; margin-right: -.3rem; }
+  .footer-links a { padding: .3rem .2rem; }
+}
+
+/* Schmale Bildschirme (Handy hochkant): Chat randlos über die volle Breite */
+@media (max-width: 600px) {
+  .chat { width: 100%; border-radius: 0; border-left: 0; border-right: 0; }
+  .hint { display: none; } /* Live-Anzeige bleibt sichtbar */
+  .top { padding-bottom: .4rem; }
+  h1 { font-size: 1.25rem; }
+  .message { max-width: 85%; }
+  #send { min-width: 5.5rem; padding-inline: .75rem; }
+  /* 3 Spalten, damit der Senden-Button nicht so breit wird wie die Emoji-Leiste darüber */
+  .compose {
+    grid-template-columns: 1fr auto auto;
+    grid-template-areas:
+      "name emojis emojis"
+      "text text send"
+      "status status counter";
+  }
+  .compose.quoting {
+    grid-template-areas:
+      "quote quote quote"
+      "name emojis emojis"
+      "text text send"
+      "status status counter";
+  }
+  /* Zähler auf dem Handy erst kurz vor dem Limit zeigen */
+  #counter { display: none; }
+  #counter.near { display: inline; }
+  button.emoji { min-width: 2.1rem; }
+}
+
+/* Sehr schmal (kleine Handys, z.B. 320px): Buttons oben in eigene Zeile */
+@media (max-width: 360px) {
+  .title-row { gap: .4rem; }
+  button.chip { font-size: .8rem; padding-inline: .6rem; }
+}
+
+/* Wenig Höhe (Handy quer, kleine Laptop-Fenster): alles kompakt, damit der Chat Platz hat */
+@media (max-height: 520px) {
+  .hint { display: none; }
+  .top { padding-top: max(.35rem, env(safe-area-inset-top)); padding-bottom: .35rem; }
+  .title-row { flex-wrap: nowrap; }
+  h1 { font-size: 1.1rem; }
+  #text { max-height: 4.5rem; }
+  .footer-links { padding-top: .2rem; padding-bottom: max(.3rem, env(safe-area-inset-bottom)); }
+}
+/* ... und dabei breit genug für eine einzige Eingabezeile */
+@media (max-height: 520px) and (min-width: 601px) {
+  .compose {
+    grid-template-columns: minmax(6rem, 10rem) 1fr auto auto;
+    grid-template-areas:
+      "name text emojis send"
+      "status status status status";
+    padding-block: .4rem;
+  }
+  .compose.quoting {
+    grid-template-areas:
+      "quote quote quote quote"
+      "name text emojis send"
+      "status status status status";
+  }
+  .emojis { align-self: end; padding-bottom: .15rem; }
+  #counter { display: none; }
+  #name { max-width: none; }
+  #text { max-height: 4.5rem; }
+  .footer-links { padding-top: .2rem; padding-bottom: max(.3rem, env(safe-area-inset-bottom)); }
+}
+
+/* Große Bildschirme: etwas breiterer Chat */
+@media (min-width: 1600px) {
+  body.app { --chat-width: 1000px; }
+}
+
+/* ---------- Melden-Dialog ---------- */
+dialog {
+  width: min(480px, calc(100% - 32px));
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+dialog form { display: grid; gap: .5rem; }
+dialog textarea { resize: vertical; }
+blockquote {
+  margin: 0;
+  padding: .4rem .75rem;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 8rem;
+  overflow: auto;
+}
+.actions { display: flex; gap: .5rem; justify-content: flex-end; flex-wrap: wrap; }
+
+/* ---------- Unterseiten (Datenschutz, Impressum, Admin) ---------- */
+.page { max-width: 720px; margin: 0 auto; padding: 1.5rem 16px 3rem; }
+.page h1 { margin: 1.25rem 0 1rem; }
+.page h2 { margin-top: 1.75rem; }
+
+.login { display: grid; gap: .4rem; max-width: 420px; }
+.cards { list-style: none; padding: 0; display: grid; gap: .75rem; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: .75rem; }
+.card.is-hidden { opacity: .6; border-style: dashed; }
+.card .meta { margin: 0 0 .4rem; }
+.card .label { margin: .5rem 0 0; font-weight: 600; font-size: .9rem; }
+.reasons { margin: .25rem 0 .75rem; padding-left: 1.2rem; font-size: .9rem; }

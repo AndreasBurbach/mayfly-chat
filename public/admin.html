@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title data-i18n="page.admin">Mayfly Admin</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="js/prefs.js"></script>
+  <script type="module" src="js/admin.js"></script>
+</head>
+<body class="page">
+  <div class="title-row">
+    <a href="./" data-i18n="back"></a>
+    <div class="prefs">
+      <button type="button" class="chip" data-action="toggle-lang"></button>
+      <button type="button" class="chip" data-action="toggle-theme"></button>
+    </div>
+  </div>
+
+  <h1 data-i18n="admin.title"></h1>
+
+  <form id="login" class="login">
+    <label for="password" data-i18n="admin.password"></label>
+    <div class="row">
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button type="submit" data-i18n="admin.login"></button>
+    </div>
+    <p id="login-status" class="status error" role="alert"></p>
+  </form>
+
+  <section id="panel" hidden>
+    <p><button id="refresh" type="button" class="secondary" data-i18n="admin.refresh"></button></p>
+
+    <h2 data-i18n="admin.reportsTitle"></h2>
+    <p class="small" data-i18n="admin.retentionNote"></p>
+    <p id="empty" class="empty" data-i18n="admin.empty" hidden></p>
+    <ul id="reports" class="cards"></ul>
+
+    <h2 data-i18n="admin.allTitle"></h2>
+    <p id="all-empty" class="empty" data-i18n="admin.allEmpty" hidden></p>
+    <ul id="all" class="cards"></ul>
+  </section>
+</body>
+</html>
