@@ -6,6 +6,7 @@ import { startBackground } from './background.js';
 import { ChatView, type Message } from './chat-view.js';
 import { setupNotifications } from './notify.js';
 import { isOwn, rememberOwn } from './own.js';
+import { randomName } from './random-name.js';
 
 /**
  * Abfrage-Takt: normal alle 3 s. Passiert nichts, wird der Abstand schrittweise
@@ -81,19 +82,26 @@ const notifier = setupNotifications(
   (text) => (status.textContent = text),
 );
 
-// ---------- Nickname im Browser merken ----------
+// ---------- Nickname ----------
+// Wer noch keinen Namen hat, bekommt einen zufälligen Fantasienamen vorgeschlagen.
+// Gespeichert wird er erst, wenn man selbst etwas tut (Namen ändern oder eine Nachricht
+// senden). Vorher landet nichts im Browser-Speicher, deshalb braucht es keinen Cookie-Hinweis.
+let storedName: string | null = null;
 try {
-  nameInput.value = localStorage.getItem(NAME_KEY) ?? '';
+  storedName = localStorage.getItem(NAME_KEY);
 } catch {
-  // localStorage kann blockiert sein, dann eben ohne
+  // localStorage kann blockiert sein, dann eben ohne Merken
 }
-nameInput.addEventListener('change', () => {
+nameInput.value = storedName ?? randomName(I18N.lang);
+
+function saveName(): void {
   try {
     localStorage.setItem(NAME_KEY, nameInput.value.trim());
   } catch {
     // ignorieren
   }
-});
+}
+nameInput.addEventListener('change', saveName);
 
 // ---------- Live-Anzeige in der Kopfzeile ----------
 const live = document.getElementById('live') as HTMLSpanElement;
@@ -306,6 +314,7 @@ form.addEventListener('submit', async (event) => {
     if (res.ok) {
       const data = (await res.json()) as { message: Message; retryAfter?: number };
       rememberOwn(data.message.id, data.message.createdAt);
+      saveName(); // ab jetzt den (ggf. zufälligen) Namen behalten
       cancelQuote();
       textInput.value = '';
       updateCounter();
